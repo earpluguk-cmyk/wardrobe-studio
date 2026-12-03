@@ -1,0 +1,32 @@
+
+/* My Wardrobe — interactive boutique clothing rail */
+.wardrobe-rail{position:relative;margin:0 0 24px;padding:19px 0 15px;background:linear-gradient(145deg,#eee8df 0%,#e5ddd1 100%);border:1px solid #e3dbcf;border-radius:20px;overflow:hidden}
+.wardrobe-rail-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:0 17px 12px}
+.wardrobe-rail-kicker{font-size:9px;letter-spacing:1.8px;color:#796e60;font-weight:700}
+.wardrobe-rail-title{font:25px Georgia,serif;margin:4px 0 0;color:#28251f}
+.wardrobe-rail-count{font-size:10px;color:#766d62;white-space:nowrap}
+.wardrobe-rail-filters{display:flex;gap:6px;padding:0 17px 12px;overflow-x:auto;scrollbar-width:none}
+.wardrobe-rail-filters::-webkit-scrollbar{display:none}
+.wardrobe-rail-filter{border:1px solid #d5cbbd;background:#f7f4ef;color:#61594f;border-radius:20px;padding:7px 11px;font-size:10px;white-space:nowrap}
+.wardrobe-rail-filter.active{background:#292722;color:#fff;border-color:#292722}
+.wardrobe-rail-stage{position:relative;padding:10px 0 5px;perspective:1000px;min-height:218px}
+.wardrobe-rail-bar{position:absolute;left:5%;right:5%;top:20px;height:7px;border-radius:8px;background:linear-gradient(#f7f4ee 0%,#9e9385 35%,#5f584f 58%,#c7bcad 100%);box-shadow:0 5px 9px #5d51432b;z-index:1}
+.wardrobe-rail-bar:before,.wardrobe-rail-bar:after{content:"";position:absolute;top:-8px;width:5px;height:22px;border-radius:5px;background:linear-gradient(90deg,#6f665a,#e8dfd3,#746b60)}
+.wardrobe-rail-bar:before{left:4%}.wardrobe-rail-bar:after{right:4%}
+.wardrobe-rail-track{position:relative;z-index:2;display:flex;align-items:flex-start;gap:9px;overflow-x:auto;padding:0 16px 10px;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:#b6aa9a transparent;transform-style:preserve-3d}
+.wardrobe-rail-piece{position:relative;flex:0 0 112px;min-width:0;padding:0 5px 9px;border:0;background:transparent;text-align:center;color:#302d28;scroll-snap-align:center;transform:rotateY(-5deg);transform-style:preserve-3d;transition:transform .22s ease,filter .22s ease}
+.wardrobe-rail-piece:active{transform:translateY(2px) rotateY(0)}
+.wardrobe-rail-hanger{position:relative;width:36px;height:27px;margin:8px auto -2px;z-index:3}
+.wardrobe-rail-hook{position:absolute;left:16px;top:-7px;width:9px;height:13px;border:2px solid #827768;border-bottom:0;border-radius:8px 8px 0 0}
+.wardrobe-rail-shoulder{position:absolute;left:1px;top:7px;width:34px;height:17px;border-top:2px solid #8a7d6d;transform:rotate(0deg);clip-path:polygon(50% 0,100% 48%,97% 60%,50% 17%,3% 60%,0 48%)}
+.wardrobe-rail-image-wrap{height:135px;display:flex;align-items:flex-start;justify-content:center;filter:drop-shadow(0 9px 7px #4d40302c);transform:translateZ(12px)}
+.wardrobe-rail-image{width:100%;height:100%;object-fit:contain;object-position:center top;display:block;mix-blend-mode:multiply}
+.wardrobe-rail-no-photo{height:112px;width:82px;margin:8px auto 0;display:grid;place-items:center;background:#f3eee6;border:1px solid #d9d0c4;border-radius:12px;color:#8b8174;font:25px Georgia,serif}
+.wardrobe-rail-name{display:block;font-size:10px;font-weight:650;line-height:1.25;max-height:26px;overflow:hidden;margin-top:4px}
+.wardrobe-rail-meta{display:block;font-size:9px;color:#746b60;margin-top:3px}
+.wardrobe-rail-empty{margin:0 16px;padding:19px 14px;background:#f6f2ec;border:1px dashed #cfc4b5;border-radius:13px;text-align:center;color:#756c61;font-size:11px;line-height:1.5}
+.wardrobe-rail-empty strong{display:block;font:19px Georgia,serif;color:#37332d;margin-bottom:5px}
+.wardrobe-rail-foot{display:flex;justify-content:space-between;align-items:center;padding:9px 17px 0;color:#766d62;font-size:10px}
+.wardrobe-rail-view{border:0;background:transparent;color:#3c3831;font-size:10px;text-decoration:underline;text-underline-offset:3px;padding:5px}
+@media(min-width:650px){.wardrobe-rail{padding-top:22px}.wardrobe-rail-head,.wardrobe-rail-filters{padding-left:22px;padding-right:22px}.wardrobe-rail-stage{min-height:260px}.wardrobe-rail-piece{flex-basis:145px}.wardrobe-rail-image-wrap{height:174px}.wardrobe-rail-track{gap:15px;padding-left:24px;padding-right:24px}.wardrobe-rail-foot{padding-left:22px;padding-right:22px}}
+@media(prefers-reduced-motion:reduce){.wardrobe-rail-piece{transition:none}}
