@@ -652,7 +652,7 @@ document.addEventListener('keydown',e=>{
 function currentWardrobeSeason(date=new Date()){const month=date.getMonth();return month===11||month<=1?'Winter':month>=2&&month<=4?'Spring':month>=5&&month<=7?'Summer':'Autumn'}
 function render(){let it=records.filter(x=>x.kind==='item'&&!x.archived),os=records.filter(x=>x.kind==='outfit');$('nItems').textContent=it.length;$('nOutfits').textContent=os.filter(x=>x.status==='Ready').length;$('nWish').textContent=it.filter(x=>x.status!=='Owned').length+os.filter(x=>x.status!=='Ready').length+os.filter(o=>o.status!=='Ready').reduce((n,o)=>n+needToFindCount(o),0);const newestItems=[...it].sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0)).slice(0,4);$('recent').innerHTML=newestItems.map(tile).join('')||empty('Your wardrobe starts here','Add a photo of your first piece.');const season=currentWardrobeSeason();const seasonalLooks=os.filter(x=>x.status==='Ready'&&!isHolidayOutfit(x)&&outfitSeasons(x).some(s=>filterKey(s)===filterKey(season)||filterKey(s)==='all year')).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0)).slice(0,4);$('homeLooksSubtitle').textContent=season+' picks for the season';$('homeLooks').innerHTML=seasonalLooks.map(tile).join('')||empty('No '+season.toLowerCase()+' outfits yet','Add the '+season+' season tag to a Ready outfit and it will appear here.');renderItems();renderOutfits();renderHolidayOutfits();renderTrips();renderWish();renderGalaxy()}
 
-const WARDROBE_APP_VERSION=131;
+const WARDROBE_APP_VERSION=132;
 document.getElementById('wardrobeInstalledVersion').textContent='v'+WARDROBE_APP_VERSION;
 
 // Only code/runtime and connectivity information is logged. Never include wardrobe records or photos.
@@ -707,25 +707,32 @@ function setWardrobeOperation(message,busy){
 async function fetchWardrobePublishedVersion(){
  if(navigator.onLine===false)throw Error('Device reports offline');
  const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),12000);
+ const timer=setTimeout(()=>controller.abort(),15000);
  try{
-  // A real network request: no cached version or simulated progress.
+  // All three files are fetched from the live site with cache-busting URLs.
+  // The manifest is the single published-version source; the other files
+  // are cross-checked so a partially completed deployment is never reported as current.
   const token=Date.now();
-  const results=await Promise.all([
-   fetch('./sw.js?version-check='+token,{cache:'no-store',signal:controller.signal}),
-   fetch('./index.html?version-check='+token,{cache:'no-store',signal:controller.signal})
-  ]);
-  if(!results.every(r=>r.ok))throw Error('Published website could not be reached');
-  const contents=await Promise.all(results.map(r=>r.text()));
-  const worker=contents[0].match(/wardrobe-studio-v(\d+)/);
-  const page=contents[1].match(/const WARDROBE_APP_VERSION=(\d+)/);
-  if(!worker||!page)throw Error('Published files did not contain a recognisable version');
-  if(Number(worker[1])!==Number(page[1]))throw Error('Website deployment is still synchronising; please retry');
-  wardrobePublishedVersion=Number(page[1]);
-  const published=document.getElementById('wardrobePublishedVersion');
-  if(published)published.textContent='v'+wardrobePublishedVersion;
+  const paths=['./version.json','./index.html','./sw.js'];
+  const responses=await Promise.all(paths.map(path=>{
+   const url=new URL(path,location.href);
+   url.searchParams.set('version-check',String(token));
+   return fetch(url.toString(),{cache:'no-store',signal:controller.signal});
+  }));
+  if(!responses.every(response=>response.ok))throw Error('The live website could not provide all version files');
+  const [manifestText,pageText,workerText]=await Promise.all(responses.map(response=>response.text()));
+  let manifest;
+  try{manifest=JSON.parse(manifestText)}catch(e){throw Error('The published version file is not valid JSON')}
+  const published=Number(manifest.appVersion);
+  const page=pageText.match(/const WARDROBE_APP_VERSION=(\\d+)/);
+  const worker=workerText.match(/wardrobe-studio-v(\\d+)/);
+  if(!Number.isInteger(published)||published<1||!page||!worker)throw Error('The published files do not contain valid version information');
+  if(Number(page[1])!==published||Number(worker[1])!==published)throw Error('The website is still publishing different file versions. Please retry shortly.');
+  wardrobePublishedVersion=published;
+  const publishedElement=document.getElementById('wardrobePublishedVersion');
+  if(publishedElement)publishedElement.textContent='v'+published;
   renderWardrobeDiagnostics();
-  return wardrobePublishedVersion;
+  return published;
  }finally{clearTimeout(timer)}
 }
 async function checkWardrobeVersion(){
@@ -757,37 +764,52 @@ async function checkWardrobeVersion(){
 async function installWardrobeUpdate(){
  const badge=document.getElementById('wardrobeVersionBadge'),msg=document.getElementById('wardrobeVersionMessage');
  setWardrobeOperation('Verifying and downloading latest files…',true);
- badge.textContent='Updating';
- msg.textContent='Checking that the new version is ready before reloading.';
+ if(badge)badge.textContent='Updating';
+ if(msg)msg.textContent='Checking that the new version is ready before reloading.';
  try{
   const published=await fetchWardrobePublishedVersion();
   if(published<=WARDROBE_APP_VERSION){
-   badge.textContent='Up to date';
-   msg.textContent='No newer version is available to install.';
+   if(badge)badge.textContent='Up to date';
+   if(msg)msg.textContent='No newer version is available to install.';
    document.getElementById('wardrobeRefreshButton').hidden=true;
    return;
   }
   if('serviceWorker' in navigator){
    setWardrobeOperation('Refreshing the app cache…',true);
-   try{
-    const registration=await navigator.serviceWorker.getRegistration('./');
-    if(registration)await Promise.race([
-      registration.update(),
-      new Promise((_,reject)=>setTimeout(()=>reject(Error('Service worker update timed out')),8000))
+   const registration=await navigator.serviceWorker.getRegistration(new URL('./',location.href).href);
+   if(registration){
+    const previousWorker=registration.active;
+    await Promise.race([
+     registration.update(),
+     new Promise((_,reject)=>setTimeout(()=>reject(Error('Service worker update check timed out')),10000))
     ]);
-   }catch(error){logWardrobeError('App cache update',error)}
+    const candidate=registration.installing||registration.waiting;
+    if(candidate){
+     await Promise.race([
+      new Promise((resolve,reject)=>{
+       const finish=()=>{if(candidate.state==='activated')resolve();else if(candidate.state==='redundant')reject(Error('The new app worker could not be activated'))};
+       candidate.addEventListener('statechange',finish);
+       finish();
+      }),
+      new Promise((_,reject)=>setTimeout(()=>reject(Error('The new app worker did not activate in time')),12000))
+     ]);
+    }else if(registration.active&&registration.active!==previousWorker&&registration.active.state!=='activated'){
+     throw Error('The new app worker is not active yet');
+    }
+   }
   }
-  // Only application files are reloaded; IndexedDB and local backups are untouched.
+  // Reload the site only after the new worker has had a chance to activate.
+  // IndexedDB and local wardrobe data are never cleared or rewritten here.
   try{sessionStorage.setItem('wardrobe-pending-update',String(published))}catch(e){}
   setWardrobeOperation('Opening the new version…',true);
-  msg.textContent='Reloading the updated website. Your wardrobe data stays in this browser.';
+  if(msg)msg.textContent='Reloading the updated website. Your wardrobe data stays in this browser.';
   const address=new URL(location.href);
   address.searchParams.set('v',String(published));
   address.searchParams.set('updated',String(Date.now()));
   location.replace(address.toString());
  }catch(error){
-  badge.textContent='Update failed';
-  msg.textContent='Could not safely load the update. Your wardrobe has not been cleared. Try again when online.';
+  if(badge)badge.textContent='Update failed';
+  if(msg)msg.textContent='Could not safely complete the update. Your wardrobe has not been cleared. Check your connection and try again.';
   logWardrobeError('Update install',error);
  }finally{setWardrobeOperation('',false)}
 }
