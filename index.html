@@ -714,7 +714,7 @@ function wardrobeReport(){
  const heading=['WARDROBE DIAGNOSTICS','Generated: '+new Date().toLocaleString('en-GB'),'Running version: v'+WARDROBE_APP_VERSION,'Published version: '+(wardrobePublishedVersion===null?'Not checked':'v'+wardrobePublishedVersion),'Browser: '+wardrobeBrowserLabel(),'Connectivity: '+(navigator.onLine?'Browser reports online':'Browser reports offline'),'', 'HEALTH CHECK'];
  const activeLogs=active.length?active.map(x=>x.time+' | '+x.source+' | '+x.message):['No active errors recorded.'];
  const historicalLogs=historical.length?historical.map(x=>x.time+' | '+x.source+' | '+x.message):['No historical errors recorded.'];
- return heading.concat(wardrobeHealthLines,'','ACTIVE ERRORS ('+active.length+')',activeLogs,'','HISTORICAL / RESOLVED ERRORS ('+historical.length+')',historicalLogs).join('\\n');
+ return heading.concat(wardrobeHealthLines,'','ACTIVE ERRORS ('+active.length+')',activeLogs,'','HISTORICAL / RESOLVED ERRORS ('+historical.length+')',historicalLogs).join('\n');
 }
 function renderWardrobeDiagnostics(){
  const count=document.getElementById('wardrobeDiagnosticsCount'),report=document.getElementById('wardrobeDiagnosticsReport');
