@@ -378,7 +378,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div class="settings-version-actions"><button class="secondary" type="button" id="wardrobeCheckButton" onclick="checkWardrobeVersion()">Check for updates</button><button class="secondary" type="button" id="wardrobeRefreshButton" onclick="installWardrobeUpdate()" hidden>Install latest version</button></div>
 <details class="wardrobe-diagnostics"><summary>Website diagnostics <span id="wardrobeDiagnosticsCount">No errors recorded</span></summary>
 <p class="wardrobe-diagnostics-copy">Checks this browser's app, saved-data access and published version. It also records JavaScript errors while the app is open. This cannot detect every server or device issue. No clothing or photos are included in the report.</p>
-<div class="settings-version-actions"><button class="secondary" type="button" id="wardrobeHealthButton" onclick="runWardrobeHealthCheck()">Run health check</button><button class="secondary" type="button" onclick="copyWardrobeDiagnostics()">Copy report</button></div>
+<div class="settings-version-actions"><button class="secondary" type="button" id="wardrobeHealthButton" onclick="runWardrobeHealthCheck()">Run health check</button><button class="secondary" type="button" onclick="copyWardrobeDiagnostics()">Copy report</button><button class="secondary" type="button" onclick="clearWardrobeErrorHistory()">Clear error history</button></div>
 <p id="wardrobeDiagnosticAction" role="status" aria-live="polite"></p>
 <pre id="wardrobeDiagnosticsReport" class="wardrobe-diagnostics-report">Open diagnostics to check the app.</pre>
 </details>
@@ -657,7 +657,7 @@ document.addEventListener('keydown',e=>{
 function currentWardrobeSeason(date=new Date()){const month=date.getMonth();return month===11||month<=1?'Winter':month>=2&&month<=4?'Spring':month>=5&&month<=7?'Summer':'Autumn'}
 function render(){let it=records.filter(x=>x.kind==='item'&&!x.archived),os=records.filter(x=>x.kind==='outfit');$('nItems').textContent=it.length;$('nOutfits').textContent=os.filter(x=>x.status==='Ready').length;$('nWish').textContent=it.filter(x=>x.status!=='Owned').length+os.filter(x=>x.status!=='Ready').length+os.filter(o=>o.status!=='Ready').reduce((n,o)=>n+needToFindCount(o),0);const newestItems=[...it].sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0)).slice(0,4);$('recent').innerHTML=newestItems.map(tile).join('')||empty('Your wardrobe starts here','Add a photo of your first piece.');const season=currentWardrobeSeason();const seasonalLooks=os.filter(x=>x.status==='Ready'&&!isHolidayOutfit(x)&&outfitSeasons(x).some(s=>filterKey(s)===filterKey(season)||filterKey(s)==='all year')).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0)).slice(0,4);$('homeLooksSubtitle').textContent=season+' picks for the season';$('homeLooks').innerHTML=seasonalLooks.map(tile).join('')||empty('No '+season.toLowerCase()+' outfits yet','Add the '+season+' season tag to a Ready outfit and it will appear here.');renderItems();renderOutfits();renderHolidayOutfits();renderTrips();renderWish();renderGalaxy()}
 
-const WARDROBE_APP_VERSION=139;
+const WARDROBE_APP_VERSION=140;
 document.getElementById('wardrobeInstalledVersion').textContent='v'+WARDROBE_APP_VERSION;
 
 // Only code/runtime and connectivity information is logged. Never include wardrobe records or photos.
@@ -669,17 +669,37 @@ function safeWardrobeError(err){
  const message=String(err&&err.message?err.message:err||'Unknown error');
  return message.replace(/https?:\/\/[^\s)]+/gi,'[URL omitted]').replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g,'[email omitted]').slice(0,240);
 }
+function saveWardrobeErrorHistory(){
+ try{sessionStorage.setItem(WARDROBE_DIAGNOSTIC_KEY,JSON.stringify(wardrobeErrors))}catch(e){}
+}
 function logWardrobeError(source,err){
- const item={time:new Date().toISOString(),source:String(source).slice(0,60),message:safeWardrobeError(err)};
+ const item={time:new Date().toISOString(),source:String(source).slice(0,60),message:safeWardrobeError(err),resolved:false};
  wardrobeErrors.push(item);
  wardrobeErrors=wardrobeErrors.slice(-20);
- try{sessionStorage.setItem(WARDROBE_DIAGNOSTIC_KEY,JSON.stringify(wardrobeErrors))}catch(e){}
+ saveWardrobeErrorHistory();
  renderWardrobeDiagnostics();
 }
 try{
  const previous=JSON.parse(sessionStorage.getItem(WARDROBE_DIAGNOSTIC_KEY)||'[]');
- if(Array.isArray(previous))wardrobeErrors=previous.slice(-20).filter(x=>x&&typeof x.message==='string');
+ if(Array.isArray(previous))wardrobeErrors=previous.slice(-20).filter(x=>x&&typeof x.message==='string').map(x=>({...x,resolved:!!x.resolved}));
 }catch(e){}
+function resolveHistoricalUpdateErrors(){
+ let changed=false;
+ wardrobeErrors=wardrobeErrors.map(item=>{
+  if(!item.resolved&&item.source==='Update check'){changed=true;return {...item,resolved:true,resolvedAt:new Date().toISOString()}}
+  return item;
+ });
+ if(changed)saveWardrobeErrorHistory();
+}
+function clearWardrobeErrorHistory(){
+ if(!wardrobeErrors.length){renderWardrobeDiagnostics();return}
+ if(!window.confirm('Clear all recorded diagnostic error history from this browser session?'))return;
+ wardrobeErrors=[];
+ saveWardrobeErrorHistory();
+ renderWardrobeDiagnostics();
+ const action=document.getElementById('wardrobeDiagnosticAction');
+ if(action)action.textContent='Error history cleared.';
+}
 window.addEventListener('error',function(event){
  if(event.target&&event.target!==window)return;
  logWardrobeError('JavaScript',event.error||event.message||'Script error');
@@ -690,13 +710,16 @@ function wardrobeBrowserLabel(){
  return /CriOS/i.test(ua)?'Chrome on iPhone/iPad':/FxiOS/i.test(ua)?'Firefox on iPhone/iPad':/Safari/i.test(ua)?'Safari/WebKit':'Other browser';
 }
 function wardrobeReport(){
+ const active=wardrobeErrors.filter(x=>!x.resolved),historical=wardrobeErrors.filter(x=>x.resolved);
  const heading=['WARDROBE DIAGNOSTICS','Generated: '+new Date().toLocaleString('en-GB'),'Running version: v'+WARDROBE_APP_VERSION,'Published version: '+(wardrobePublishedVersion===null?'Not checked':'v'+wardrobePublishedVersion),'Browser: '+wardrobeBrowserLabel(),'Connectivity: '+(navigator.onLine?'Browser reports online':'Browser reports offline'),'', 'HEALTH CHECK'];
- const logs=wardrobeErrors.length?wardrobeErrors.map(x=>x.time+' | '+x.source+' | '+x.message):['No JavaScript errors recorded in this app session.'];
- return heading.concat(wardrobeHealthLines,'','RECORDED ERRORS (up to 20)',logs).join('\n');
+ const activeLogs=active.length?active.map(x=>x.time+' | '+x.source+' | '+x.message):['No active errors recorded.'];
+ const historicalLogs=historical.length?historical.map(x=>x.time+' | '+x.source+' | '+x.message):['No historical errors recorded.'];
+ return heading.concat(wardrobeHealthLines,'','ACTIVE ERRORS ('+active.length+')',activeLogs,'','HISTORICAL / RESOLVED ERRORS ('+historical.length+')',historicalLogs).join('\\n');
 }
 function renderWardrobeDiagnostics(){
  const count=document.getElementById('wardrobeDiagnosticsCount'),report=document.getElementById('wardrobeDiagnosticsReport');
- if(count)count.textContent=wardrobeErrors.length?wardrobeErrors.length+' error(s) recorded':'No errors recorded';
+ const active=wardrobeErrors.filter(x=>!x.resolved).length,historical=wardrobeErrors.length-active;
+ if(count)count.textContent=active+' active · '+historical+' historical';
  if(report)report.textContent=wardrobeReport();
 }
 function setWardrobeOperation(message,busy){
@@ -734,6 +757,8 @@ async function fetchWardrobePublishedVersion(){
   if(!Number.isInteger(published)||published<1||!page||!worker)throw Error('The published files do not contain valid version information');
   if(Number(page[1])!==published||Number(worker[1])!==published)throw Error('The website is still publishing different file versions. Please retry shortly.');
   wardrobePublishedVersion=published;
+  // A successful, consistent live version check closes earlier update-check failures.
+  resolveHistoricalUpdateErrors();
   const publishedElement=document.getElementById('wardrobePublishedVersion');
   if(publishedElement)publishedElement.textContent='v'+published;
   renderWardrobeDiagnostics();
