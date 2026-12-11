@@ -1,0 +1,6 @@
+name = "my-wardrobe-ai-outfit"
+main = "ai-outfit-worker.js"
+compatibility_date = "2026-12-11"
+
+[ai]
+binding = "AI"
