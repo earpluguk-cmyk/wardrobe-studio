@@ -22,8 +22,9 @@ The app's Photo 2 editor now includes an optional AI generation button. The imag
 
 - Photo 1 remains your normal outfit photograph.
 - Photo 2 can still be uploaded manually, or generated.
-- The app creates a compact contact sheet from the photos of the selected clothing items.
-- The Worker combines that contact sheet with the supplied My Wardrobe boutique style reference and calls Cloudflare Workers AI FLUX.2 Klein 4B.
+- The app sends up to four separate, high-quality product reference images. When more than four products are selected, it groups the selected products into clearly labelled clothing, bottoms, footwear and accessories boards so every selected wardrobe ID is represented.
+- The Worker validates that the reference boards account for every selected wardrobe item before calling Cloudflare Workers AI FLUX.2 Klein 4B. The original outfit photo and previous generated photos are not sent to the Worker.
+- Boutique presentation is described in the prompt; product identity comes only from the selected wardrobe photographs. The Worker does not use an external product template.
 - The generated image is returned to the editor. It is only saved to your outfit when you press the existing Save button.
 
 The Worker accepts requests only from the GitHub Pages origin and requires the secret token. The Cloudflare Workers AI Free plan currently includes 10,000 Neurons per day; when the free daily allowance is exhausted, generation requests fail rather than intentionally switching to paid usage. Check Cloudflare's current pricing before enabling the service.

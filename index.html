@@ -660,7 +660,7 @@ document.addEventListener('keydown',e=>{
 function currentWardrobeSeason(date=new Date()){const month=date.getMonth();return month===11||month<=1?'Winter':month>=2&&month<=4?'Spring':month>=5&&month<=7?'Summer':'Autumn'}
 function render(){let it=records.filter(x=>x.kind==='item'&&!x.archived),os=records.filter(x=>x.kind==='outfit');$('nItems').textContent=it.length;$('nOutfits').textContent=os.filter(x=>x.status==='Ready').length;$('nWish').textContent=it.filter(x=>x.status!=='Owned').length+os.filter(x=>x.status!=='Ready').length+os.filter(o=>o.status!=='Ready').reduce((n,o)=>n+needToFindCount(o),0);const newestItems=[...it].sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0)).slice(0,4);$('recent').innerHTML=newestItems.map(tile).join('')||empty('Your wardrobe starts here','Add a photo of your first piece.');const season=currentWardrobeSeason();const seasonalLooks=os.filter(x=>x.status==='Ready'&&!isHolidayOutfit(x)&&outfitSeasons(x).some(s=>filterKey(s)===filterKey(season)||filterKey(s)==='all year')).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0)).slice(0,4);$('homeLooksSubtitle').textContent=season+' picks for the season';$('homeLooks').innerHTML=seasonalLooks.map(tile).join('')||empty('No '+season.toLowerCase()+' outfits yet','Add the '+season+' season tag to a Ready outfit and it will appear here.');renderItems();renderOutfits();renderHolidayOutfits();renderTrips();renderWish();renderGalaxy()}
 
-const WARDROBE_APP_VERSION=144;
+const WARDROBE_APP_VERSION=145;
 document.getElementById('wardrobeInstalledVersion').textContent='v'+WARDROBE_APP_VERSION;
 
 // Only code/runtime and connectivity information is logged. Never include wardrobe records or photos.
@@ -1052,8 +1052,84 @@ async function testAiOutfitConnection(){const url=aiOutfitEndpoint(),token=local
 function showWardrobeToast(message){let el=$('wardrobeToast');if(!el){el=document.createElement('div');el.id='wardrobeToast';el.className='wardrobe-toast';el.setAttribute('role','status');el.setAttribute('aria-live','polite');document.body.appendChild(el)}el.textContent=message;el.classList.add('show');clearTimeout(window.wardrobeToastTimer);window.wardrobeToastTimer=setTimeout(()=>el.classList.remove('show'),1900)}
 function imageDataFromBlob(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)})}
 async function loadImageForCanvas(src){let imageSrc=src,objectUrl='';if(src.startsWith('https://')||src.startsWith('http://')){const endpoint=aiOutfitEndpoint(),token=localStorage.getItem(AI_OUTFIT_TOKEN_KEY)||'';if(!endpoint||!token)throw new Error('AI service connection is missing. Reconnect it in Settings.');const response=await fetch(endpoint+'?image='+encodeURIComponent(src),{headers:{Authorization:'Bearer '+token}});if(!response.ok){let message='A retailer photo could not be processed. Please try uploading that photo directly.';try{const data=await response.json();message=data.error||message}catch(e){}throw new Error(message)}const blob=await response.blob();objectUrl=URL.createObjectURL(blob);imageSrc=objectUrl}return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>{im._wardrobeObjectUrl=objectUrl;resolve(im)};im.onerror=()=>{if(objectUrl)URL.revokeObjectURL(objectUrl);reject(new Error('A selected clothing photo could not be opened for AI generation.'))};im.src=imageSrc})}
-async function buildOutfitItemsSheet(ids){const items=ids.map(id=>records.find(x=>x.kind==='item'&&x.id===id)).filter(Boolean);if(!items.length)throw Error('Select clothing items before generating.');if(items.some(x=>!x.photo))throw Error('Add a photo to every selected clothing item before generating, so the display can include the full outfit.');const canvas=document.createElement('canvas');canvas.width=480;canvas.height=480;const ctx=canvas.getContext('2d');ctx.fillStyle='#f1ece4';ctx.fillRect(0,0,480,480);const cols=items.length<=4?2:items.length<=9?3:4,rows=Math.ceil(items.length/cols),cellW=480/cols,cellH=480/rows;for(let i=0;i<items.length;i++){const item=items[i],im=await loadImageForCanvas(item.photo),x=(i%cols)*cellW,y=Math.floor(i/cols)*cellH,pad=8,labelH=25;ctx.fillStyle='#fffaf3';ctx.fillRect(x+4,y+4,cellW-8,cellH-8);const maxW=cellW-2*pad,maxH=cellH-labelH-2*pad,scale=Math.min(maxW/im.width,maxH/im.height),w=im.width*scale,h=im.height*scale;ctx.drawImage(im,x+(cellW-w)/2,y+pad+(maxH-h)/2,w,h);if(im._wardrobeObjectUrl)URL.revokeObjectURL(im._wardrobeObjectUrl);ctx.fillStyle='#39342e';ctx.font='11px Arial';ctx.textAlign='center';ctx.fillText((item.name||'Clothing').slice(0,28),x+cellW/2,y+cellH-9,cellW-12)}return canvas.toDataURL('image/jpeg',.84)}
-async function generateOutfitPhoto2(){const button=$('generateOutfitPhotoButton'),status=$('aiOutfitStatus'),endpoint=aiOutfitEndpoint(),token=localStorage.getItem(AI_OUTFIT_TOKEN_KEY)||'';if(!endpoint||!token){status.textContent='AI service not connected. Add the Worker URL and token in Settings → AI outfit display.';return}const ids=[...document.querySelectorAll('#editor input[name="itemIds"]:checked')].map(el=>el.value);if(!ids.length){status.textContent='Select the clothing items for this outfit first.';return}button.disabled=true;button.textContent='Creating your display…';status.textContent='Preparing your selected clothing and boutique style. This may take a little while.';try{const itemsImage=await buildOutfitItemsSheet(ids),response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({itemsImage,outfitName:$('editor').querySelector('[name="name"]')?.value||'My outfit',itemNames:ids.map(id=>records.find(x=>x.id===id)?.name).filter(Boolean)})});if(!response.ok){let message='Image generation failed.';try{const d=await response.json();message=d.error||message}catch(e){}throw Error(message)}const raw=new Uint8Array(await response.arrayBuffer()),isPng=raw.length>8&&raw[0]===137&&raw[1]===80&&raw[2]===78&&raw[3]===71,isJpeg=raw.length>3&&raw[0]===255&&raw[1]===216,isWebp=raw.length>12&&raw[0]===82&&raw[1]===73&&raw[2]===70&&raw[3]===70&&raw[8]===87&&raw[9]===69&&raw[10]===66&&raw[11]===80;let blob;if(isPng||isJpeg||isWebp){blob=new Blob([raw],{type:isPng?'image/png':isJpeg?'image/jpeg':'image/webp'})}else{let encoded=new TextDecoder().decode(raw).trim();if(encoded.startsWith('data:image/')&&encoded.includes(','))encoded=encoded.slice(encoded.indexOf(',')+1);try{const binary=atob(encoded),decoded=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)decoded[i]=binary.charCodeAt(i);blob=new Blob([decoded],{type:'image/png'})}catch(e){throw Error('The AI service returned an unreadable image. Please try again.')}}outfitPhotoDraft2=await compress(blob);updateOutfitPhotoPreview(2);status.textContent='Your premium display is ready. Save the outfit to keep it as Photo 2.';showWardrobeToast('AI outfit display created')}catch(e){status.textContent=e.message||'Could not generate the image. Your existing photos are unchanged.'}finally{button.disabled=false;button.textContent='✦ Generate premium AI display'}}
+function aiOutfitItemGroup(item){
+ const type=itemTypeLabel(item.type||'');
+ if(['Trainers','Sliders'].includes(type))return 'Footwear';
+ if(['Jeans','Trousers','Shorts','Tracksuit bottoms'].includes(type))return 'Bottoms';
+ if(['Watch','Hat','Scarf','Pyjamas','Swimwear'].includes(type))return 'Accessories';
+ return 'Clothing';
+}
+async function buildOutfitReferenceBoard(items,label){
+ if(!items.length)throw Error('No selected products were available for an AI reference image.');
+ const loaded=[];
+ try{
+  for(const item of items)loaded.push({item,image:await loadImageForCanvas(item.photo)});
+  const canvas=document.createElement('canvas');canvas.width=480;canvas.height=480;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#f1ece4';ctx.fillRect(0,0,480,480);
+  const cols=items.length===1?1:items.length<=4?2:items.length<=9?3:4;
+  const rows=Math.ceil(items.length/cols),cellW=480/cols,cellH=480/rows,labelH=items.length===1?42:34;
+  for(let i=0;i<loaded.length;i++){
+   const {item,image}=loaded[i],x=(i%cols)*cellW,y=Math.floor(i/cols)*cellH,pad=items.length===1?20:9;
+   ctx.fillStyle='#fffaf3';ctx.fillRect(x+4,y+4,cellW-8,cellH-8);
+   const maxW=cellW-pad*2,maxH=cellH-labelH-pad*2,scale=Math.min(maxW/image.width,maxH/image.height);
+   const w=image.width*scale,h=image.height*scale;
+   ctx.drawImage(image,x+(cellW-w)/2,y+pad+(maxH-h)/2,w,h);
+   ctx.fillStyle='#39342e';ctx.font=(items.length===1?'15px':'11px')+' Arial';ctx.textAlign='center';
+   const itemLabel=[item.name||'Selected product',item.type||''].filter(Boolean).join(' · ').slice(0,52);
+   ctx.fillText(itemLabel,x+cellW/2,y+cellH-(items.length===1?15:10),cellW-12);
+   if(image._wardrobeObjectUrl)URL.revokeObjectURL(image._wardrobeObjectUrl);
+  }
+  return canvas.toDataURL('image/jpeg',.88);
+ }catch(error){
+  loaded.forEach(entry=>{if(entry.image?._wardrobeObjectUrl)URL.revokeObjectURL(entry.image._wardrobeObjectUrl)});
+  throw error;
+ }
+}
+async function buildOutfitReferenceImages(ids){
+ const items=ids.map(id=>records.find(x=>x.kind==='item'&&x.id===id));
+ if(!items.length)throw Error('Select clothing items before generating.');
+ if(items.some(item=>!item))throw Error('A selected wardrobe item could not be found. Close and reopen the outfit, then try again.');
+ if(items.some(item=>!item.photo))throw Error('Every selected product needs a photo. Add a photo to the missing item before generating.');
+ if(items.length<=4){
+  const references=[];
+  for(const item of items)references.push({label:item.name||item.type||'Selected product',itemIds:[item.id],image:await buildOutfitReferenceBoard([item],item.name||'Selected product')});
+  return references;
+ }
+ const groups=['Clothing','Bottoms','Footwear','Accessories'].map(label=>({label,items:items.filter(item=>aiOutfitItemGroup(item)===label)})).filter(group=>group.items.length);
+ const references=[];
+ for(const group of groups)references.push({label:group.label,itemIds:group.items.map(item=>item.id),image:await buildOutfitReferenceBoard(group.items,group.label)});
+ return references;
+}
+async function generateOutfitPhoto2(){
+ const button=$('generateOutfitPhotoButton'),status=$('aiOutfitStatus'),endpoint=aiOutfitEndpoint(),token=localStorage.getItem(AI_OUTFIT_TOKEN_KEY)||'';
+ if(!endpoint||!token){status.textContent='AI service not connected. Add the Worker URL and token in Settings → AI outfit display.';return}
+ const ids=[...document.querySelectorAll('#editor input[name="itemIds"]:checked')].map(el=>el.value);
+ if(!ids.length){status.textContent='Select the clothing items for this outfit first.';return}
+ if(new Set(ids).size!==ids.length){status.textContent='A product appears more than once in the selection. Refresh the outfit and try again.';return}
+ button.disabled=true;button.textContent='Creating your display…';status.textContent='Preparing the exact selected product photos and boutique layout. This may take a little while.';
+ try{
+  const selectedItems=ids.map(id=>records.find(x=>x.kind==='item'&&x.id===id));
+  if(selectedItems.some(item=>!item))throw Error('One of the selected wardrobe items is no longer available. Reopen the outfit and try again.');
+  const itemReferences=await buildOutfitReferenceImages(ids);
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({
+   itemReferences,
+   selectedItems:selectedItems.map(item=>({id:item.id,name:item.name||'Selected product',type:item.type||'',colours:Array.isArray(item.colours)?item.colours:[],brand:item.brand||''})),
+   outfitName:$('editor').querySelector('[name="name"]')?.value||'My outfit'
+  })});
+  if(!response.ok){let message='Image generation failed.';try{const d=await response.json();message=d.error||message}catch(e){}throw Error(message)}
+  const raw=new Uint8Array(await response.arrayBuffer()),isPng=raw.length>8&&raw[0]===137&&raw[1]===80&&raw[2]===78&&raw[3]===71,isJpeg=raw.length>3&&raw[0]===255&&raw[1]===216,isWebp=raw.length>12&&raw[0]===82&&raw[1]===73&&raw[2]===70&&raw[3]===70&&raw[8]===87&&raw[9]===69&&raw[10]===66&&raw[11]===80;
+  let blob;
+  if(isPng||isJpeg||isWebp)blob=new Blob([raw],{type:isPng?'image/png':isJpeg?'image/jpeg':'image/webp'});
+  else{
+   let encoded=new TextDecoder().decode(raw).trim();if(encoded.startsWith('data:image/')&&encoded.includes(','))encoded=encoded.slice(encoded.indexOf(',')+1);
+   try{const binary=atob(encoded),decoded=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)decoded[i]=binary.charCodeAt(i);blob=new Blob([decoded],{type:'image/png'})}
+   catch(e){throw Error('The AI service returned an unreadable image. Please try again.')}
+  }
+  outfitPhotoDraft2=await compress(blob);updateOutfitPhotoPreview(2);
+  status.textContent='Your premium display is ready. Save the outfit to keep it as Photo 2.';showWardrobeToast('AI outfit display created');
+ }catch(e){status.textContent=e.message||'Could not generate the image. Your existing photos are unchanged.'}
+ finally{button.disabled=false;button.textContent='✦ Generate premium AI display'}
+}
 function updateOutfitPhotoPreview(which){const value=which===1?outfitPhotoDraft1:outfitPhotoDraft2,el=$('outfitPhotoPreview'+which);if(!el)return;el.src=value;el.style.display=value?'block':'none';const input=$('outfitPhotoFile'+which);if(input)input.value=''}
 function clearOutfitPhoto(which){if(which===1)outfitPhotoDraft1='';else outfitPhotoDraft2='';updateOutfitPhotoPreview(which)}
 function swapOutfitPhotos(){[outfitPhotoDraft1,outfitPhotoDraft2]=[outfitPhotoDraft2,outfitPhotoDraft1];updateOutfitPhotoPreview(1);updateOutfitPhotoPreview(2)}
