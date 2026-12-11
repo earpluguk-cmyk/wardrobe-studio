@@ -30,8 +30,14 @@ export default {
   if(request.method!=="POST")return json({error:"Method not allowed."},405);
   try{
    const body=await request.json();
-   const selectedItems=Array.isArray(body.selectedItems)?body.selectedItems.slice(0,40):[];
-   const itemReferences=Array.isArray(body.itemReferences)?body.itemReferences.slice(0,4):[];
+   let selectedItems=Array.isArray(body.selectedItems)?body.selectedItems.slice(0,40):[];
+   let itemReferences=Array.isArray(body.itemReferences)?body.itemReferences.slice(0,4):[];
+   // Keep the existing published app working during the coordinated Worker/app rollout.
+   if(!selectedItems.length&&typeof body.itemsImage==="string"){
+    const legacyNames=Array.isArray(body.itemNames)?body.itemNames.filter(name=>typeof name==="string").slice(0,20):[];
+    selectedItems=[{id:"legacy-contact-sheet",name:legacyNames.join(", ")||"Selected wardrobe products"}];
+    itemReferences=[{label:"Legacy selected-product contact sheet",itemIds:["legacy-contact-sheet"],image:body.itemsImage}];
+   }
    if(!selectedItems.length)return json({error:"Select at least one wardrobe product before generating."},400);
    if(!itemReferences.length)return json({error:"No selected product photographs reached the AI service. Please try again."},400);
    const selectedIds=selectedItems.map(item=>String(item?.id||""));
