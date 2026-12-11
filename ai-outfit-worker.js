@@ -10,18 +10,33 @@ export default {
   if(origin!==ALLOWED_ORIGIN)return new Response("Forbidden",{status:403});
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{...cors,"Access-Control-Max-Age":"86400"}});
   if(request.headers.get("Authorization")!=="Bearer "+env.AI_ACCESS_TOKEN)return json({error:"Access token not accepted."},401);
+  const requestUrl=new URL(request.url);
+  if(request.method==="GET"&&requestUrl.searchParams.has("image")){
+   try{
+    const source=new URL(requestUrl.searchParams.get("image"));
+    if(source.protocol!=="https:"||source.username||source.password||source.hostname==="localhost"||source.hostname.endsWith(".localhost")||/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(source.hostname))return json({error:"Only public HTTPS image URLs can be processed."},400);
+    const remote=await fetch(source.toString(),{headers:{"Accept":"image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8","User-Agent":"MyWardrobeImageProcessor/1.0"},redirect:"follow"});
+    const finalUrl=new URL(remote.url||source.toString());
+    if(!remote.ok||finalUrl.protocol!=="https:"||finalUrl.hostname==="localhost"||finalUrl.hostname.endsWith(".localhost")||/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(finalUrl.hostname))return json({error:"This retailer image could not be retrieved. Upload the photo directly instead."},422);
+    const type=(remote.headers.get("content-type")||"").split(";")[0].toLowerCase();
+    if(!type.startsWith("image/"))return json({error:"The retailer link did not return an image. Upload the photo directly instead."},415);
+    const length=Number(remote.headers.get("content-length")||0);
+    if(length>5_000_000)return json({error:"This retailer image is too large. Upload a smaller photo instead."},413);
+    const bytes=await remote.arrayBuffer();
+    if(bytes.byteLength>5_000_000)return json({error:"This retailer image is too large. Upload a smaller photo instead."},413);
+    return new Response(bytes,{status:200,headers:{...cors,"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+   }catch(error){return json({error:"This retailer image could not be processed. Upload the photo directly instead."},422)}
+  }
   if(request.method==="GET")return json({ready:true,model:MODEL});
   if(request.method!=="POST")return json({error:"Method not allowed."},405);
   try{
    const body=await request.json();
    const itemBytes=decodeDataUrl(body.itemsImage);
    if(itemBytes.byteLength>2_000_000)return json({error:"The selected clothing reference is too large. Try fewer or smaller clothing photos."},413);
-   const styleBytes=Uint8Array.from(atob(STYLE_REFERENCE),c=>c.charCodeAt(0));
    const names=Array.isArray(body.itemNames)?body.itemNames.filter(x=>typeof x==="string").slice(0,20):[];
    const form=new FormData();
-   form.append("prompt","Create a premium luxury menswear boutique product display. IMAGE 0 is the exact style and environment reference: reproduce its warm champagne lighting, creamy beige stone and marble stepped shelving, softly illuminated boutique alcove, vertical wood slat detail, black hangers with subtle gold MY WARDROBE lettering, and refined editorial product photography. IMAGE 1 is the ONLY source of clothing and accessories to display. Reproduce every visible garment and accessory from IMAGE 1 as faithfully as possible: preserve its actual colour, silhouette, material, cut, pockets, seams, logos and proportions. Do not copy any garments from IMAGE 0. Do not invent, omit, duplicate or substitute clothing. Arrange all selected pieces neatly on hangers and display plinths, adapting the layout to the number of pieces while retaining the same boutique identity. Accessories such as watches and trainers should be displayed neatly. No human model, no extra props except subtle boutique decor, no captions, no labels except the small MY WARDROBE branding on hangers. Outfit name: "+String(body.outfitName||"My outfit").slice(0,80)+". Items: "+names.join(", ").slice(0,500)+".");
-   form.append("input_image_0",new Blob([styleBytes],{type:"image/webp"}),"my-wardrobe-style.webp");
-   form.append("input_image_1",new Blob([itemBytes],{type:"image/jpeg"}),"selected-clothing.jpg");
+   form.append("prompt","Create a premium luxury menswear boutique product display using ONLY the clothing and accessories visible in IMAGE 0. IMAGE 0 is the sole and exclusive source of all displayed products. Treat every selected item as a separate required product: reproduce the exact visible garment or accessory, including its colour, silhouette, material, cut, seams, logos and proportions. The selected items are: "+names.join(", ")+". Display exactly these selected items and nothing else. Do not add any clothing, accessories, watches, shoes, bags, jewellery, hats, models or outfit pieces that are not visibly present in IMAGE 0. Do not use the item names as inspiration to invent alternatives. Do not copy or recall any products from previous generations or other reference images. If an item is unclear, show only what is visibly identifiable rather than substituting another product. Arrange the selected pieces neatly on individual hangers and display plinths in a refined luxury menswear boutique with warm champagne lighting, creamy beige stone and marble stepped shelving, a softly illuminated boutique alcove and subtle vertical wood-slat detail. Adapt the layout to the number of selected items without changing the products themselves. No human model, no extra props, no captions, no labels, and no additional product styling. Small MY WARDROBE branding may appear on hangers only. Outfit name: "+String(body.outfitName||"My outfit").slice(0,80)+".");
+   form.append("input_image_0",new Blob([itemBytes],{type:"image/jpeg"}),"selected-clothing.jpg");
    form.append("width","1024");form.append("height","1024");form.append("guidance","3.5");
    const serialized=new Response(form);
    const output=await env.AI.run(MODEL,{multipart:{body:serialized.body,contentType:serialized.headers.get("content-type")}});
