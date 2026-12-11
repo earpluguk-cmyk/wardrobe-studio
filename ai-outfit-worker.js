@@ -14,10 +14,10 @@ export default {
   if(request.method==="GET"&&requestUrl.searchParams.has("image")){
    try{
     const source=new URL(requestUrl.searchParams.get("image"));
-    if(source.protocol!=="https:"||source.username||source.password||source.hostname==="localhost"||source.hostname.endsWith(".localhost")||/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(source.hostname))return json({error:"Only public HTTPS image URLs can be processed."},400);
+    if(source.protocol!=="https:"||source.username||source.password||source.hostname==="localhost"||source.hostname.endsWith(".localhost")||/^\d{1,3}(\.\d{1,3}){3}$/.test(source.hostname))return json({error:"Only public HTTPS image URLs can be processed."},400);
     const remote=await fetch(source.toString(),{headers:{"Accept":"image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8","User-Agent":"MyWardrobeImageProcessor/1.0"},redirect:"follow"});
     const finalUrl=new URL(remote.url||source.toString());
-    if(!remote.ok||finalUrl.protocol!=="https:"||finalUrl.hostname==="localhost"||finalUrl.hostname.endsWith(".localhost")||/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(finalUrl.hostname))return json({error:"This retailer image could not be retrieved. Upload the photo directly instead."},422);
+    if(!remote.ok||finalUrl.protocol!=="https:"||finalUrl.hostname==="localhost"||finalUrl.hostname.endsWith(".localhost")||/^\d{1,3}(\.\d{1,3}){3}$/.test(finalUrl.hostname))return json({error:"This retailer image could not be retrieved. Upload the photo directly instead."},422);
     const type=(remote.headers.get("content-type")||"").split(";")[0].toLowerCase();
     if(!type.startsWith("image/"))return json({error:"The retailer link did not return an image. Upload the photo directly instead."},415);
     const length=Number(remote.headers.get("content-length")||0);
