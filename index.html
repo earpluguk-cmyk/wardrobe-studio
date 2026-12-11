@@ -660,7 +660,7 @@ document.addEventListener('keydown',e=>{
 function currentWardrobeSeason(date=new Date()){const month=date.getMonth();return month===11||month<=1?'Winter':month>=2&&month<=4?'Spring':month>=5&&month<=7?'Summer':'Autumn'}
 function render(){let it=records.filter(x=>x.kind==='item'&&!x.archived),os=records.filter(x=>x.kind==='outfit');$('nItems').textContent=it.length;$('nOutfits').textContent=os.filter(x=>x.status==='Ready').length;$('nWish').textContent=it.filter(x=>x.status!=='Owned').length+os.filter(x=>x.status!=='Ready').length+os.filter(o=>o.status!=='Ready').reduce((n,o)=>n+needToFindCount(o),0);const newestItems=[...it].sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0)).slice(0,4);$('recent').innerHTML=newestItems.map(tile).join('')||empty('Your wardrobe starts here','Add a photo of your first piece.');const season=currentWardrobeSeason();const seasonalLooks=os.filter(x=>x.status==='Ready'&&!isHolidayOutfit(x)&&outfitSeasons(x).some(s=>filterKey(s)===filterKey(season)||filterKey(s)==='all year')).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0)).slice(0,4);$('homeLooksSubtitle').textContent=season+' picks for the season';$('homeLooks').innerHTML=seasonalLooks.map(tile).join('')||empty('No '+season.toLowerCase()+' outfits yet','Add the '+season+' season tag to a Ready outfit and it will appear here.');renderItems();renderOutfits();renderHolidayOutfits();renderTrips();renderWish();renderGalaxy()}
 
-const WARDROBE_APP_VERSION=145;
+const WARDROBE_APP_VERSION=146;
 document.getElementById('wardrobeInstalledVersion').textContent='v'+WARDROBE_APP_VERSION;
 
 // Only code/runtime and connectivity information is logged. Never include wardrobe records or photos.
@@ -1064,10 +1064,10 @@ async function buildOutfitReferenceBoard(items,label){
  const loaded=[];
  try{
   for(const item of items)loaded.push({item,image:await loadImageForCanvas(item.photo)});
-  const canvas=document.createElement('canvas');canvas.width=480;canvas.height=480;
-  const ctx=canvas.getContext('2d');ctx.fillStyle='#f1ece4';ctx.fillRect(0,0,480,480);
+  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=1024;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#f1ece4';ctx.fillRect(0,0,1024,1024);
   const cols=items.length===1?1:items.length<=4?2:items.length<=9?3:4;
-  const rows=Math.ceil(items.length/cols),cellW=480/cols,cellH=480/rows,labelH=items.length===1?42:34;
+  const rows=Math.ceil(items.length/cols),cellW=1024/cols,cellH=1024/rows,labelH=items.length===1?42:34;
   for(let i=0;i<loaded.length;i++){
    const {item,image}=loaded[i],x=(i%cols)*cellW,y=Math.floor(i/cols)*cellH,pad=items.length===1?20:9;
    ctx.fillStyle='#fffaf3';ctx.fillRect(x+4,y+4,cellW-8,cellH-8);
@@ -1079,7 +1079,7 @@ async function buildOutfitReferenceBoard(items,label){
    ctx.fillText(itemLabel,x+cellW/2,y+cellH-(items.length===1?15:10),cellW-12);
    if(image._wardrobeObjectUrl)URL.revokeObjectURL(image._wardrobeObjectUrl);
   }
-  return canvas.toDataURL('image/jpeg',.88);
+  return canvas.toDataURL('image/jpeg',.94);
  }catch(error){
   loaded.forEach(entry=>{if(entry.image?._wardrobeObjectUrl)URL.revokeObjectURL(entry.image._wardrobeObjectUrl)});
   throw error;
