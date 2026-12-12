@@ -96,9 +96,14 @@ export default {
     image=new Uint8Array(image.buffer,image.byteOffset,image.byteLength);
    }
    if(!(image instanceof Uint8Array)||!image.byteLength)return json({error:"The image service returned an unreadable image. Please try again."},502);
-   // Check the PNG signature before returning it as image/png.
-   if(image.length<8||image[0]!==137||image[1]!==80||image[2]!==78||image[3]!==71||image[4]!==13||image[5]!==10||image[6]!==26||image[7]!==10)return json({error:"The image service returned data that is not a valid PNG. Please try again."},502);
-   return new Response(image,{status:200,headers:{...cors,"Content-Type":"image/png","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+   // FLUX.2 Klein 4B returns JPEG image bytes (not PNG). Detect the actual
+   // file signature and send the matching MIME type so the app can decode it.
+   const isPng=image.length>=8&&image[0]===137&&image[1]===80&&image[2]===78&&image[3]===71&&image[4]===13&&image[5]===10&&image[6]===26&&image[7]===10;
+   const isJpeg=image.length>=3&&image[0]===255&&image[1]===216&&image[2]===255;
+   const isWebp=image.length>=12&&image[0]===82&&image[1]===73&&image[2]===70&&image[3]===70&&image[8]===87&&image[9]===69&&image[10]===66&&image[11]===80;
+   const imageType=isPng?"image/png":isJpeg?"image/jpeg":isWebp?"image/webp":null;
+   if(!imageType)return json({error:"The image service returned an unsupported image format. Please try again."},502);
+   return new Response(image,{status:200,headers:{...cors,"Content-Type":imageType,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
   }catch(error){return json({error:error?.message||"Image generation failed."},500)}
  }
 };
