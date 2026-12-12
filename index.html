@@ -1065,21 +1065,18 @@ async function buildOutfitReferenceBoard(items,label){
  try{
   for(const item of items)loaded.push({item,image:await loadImageForCanvas(item.photo)});
   const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=1024;
-  const ctx=canvas.getContext('2d');ctx.fillStyle='#f1ece4';ctx.fillRect(0,0,1024,1024);
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#f7f5f1';ctx.fillRect(0,0,1024,1024);
   const cols=items.length===1?1:items.length<=4?2:items.length<=9?3:4;
-  const rows=Math.ceil(items.length/cols),cellW=1024/cols,cellH=1024/rows,labelH=items.length===1?42:34;
+  const rows=Math.ceil(items.length/cols),cellW=1024/cols,cellH=1024/rows;
   for(let i=0;i<loaded.length;i++){
-   const {item,image}=loaded[i],x=(i%cols)*cellW,y=Math.floor(i/cols)*cellH,pad=items.length===1?20:9;
-   ctx.fillStyle='#fffaf3';ctx.fillRect(x+4,y+4,cellW-8,cellH-8);
-   const maxW=cellW-pad*2,maxH=cellH-labelH-pad*2,scale=Math.min(maxW/image.width,maxH/image.height);
+   const {image}=loaded[i],x=(i%cols)*cellW,y=Math.floor(i/cols)*cellH,pad=items.length===1?36:16;
+   ctx.fillStyle='#ffffff';ctx.fillRect(x+8,y+8,cellW-16,cellH-16);
+   const maxW=cellW-pad*2,maxH=cellH-pad*2,scale=Math.min(maxW/image.width,maxH/image.height);
    const w=image.width*scale,h=image.height*scale;
-   ctx.drawImage(image,x+(cellW-w)/2,y+pad+(maxH-h)/2,w,h);
-   ctx.fillStyle='#39342e';ctx.font=(items.length===1?'15px':'11px')+' Arial';ctx.textAlign='center';
-   const itemLabel=[item.name||'Selected product',item.type||''].filter(Boolean).join(' · ').slice(0,52);
-   ctx.fillText(itemLabel,x+cellW/2,y+cellH-(items.length===1?15:10),cellW-12);
+   ctx.drawImage(image,x+(cellW-w)/2,y+(cellH-h)/2,w,h);
    if(image._wardrobeObjectUrl)URL.revokeObjectURL(image._wardrobeObjectUrl);
   }
-  return canvas.toDataURL('image/jpeg',.94);
+  return canvas.toDataURL('image/jpeg',.97);
  }catch(error){
   loaded.forEach(entry=>{if(entry.image?._wardrobeObjectUrl)URL.revokeObjectURL(entry.image._wardrobeObjectUrl)});
   throw error;
