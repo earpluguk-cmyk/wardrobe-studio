@@ -789,7 +789,7 @@ async function installWardrobeUpdate(){
  const badge=document.getElementById('wardrobeVersionBadge'),msg=document.getElementById('wardrobeVersionMessage'),install=document.getElementById('wardrobeRefreshButton');
  setWardrobeOperation('Checking the latest app files…',true);
  if(badge)badge.textContent='Updating';
- if(msg)msg.textContent='Verifying that version 149 is fully published before installing.';
+ if(msg)msg.textContent='Verifying that the latest published version is ready before installing.';
  try{
   const published=await fetchWardrobePublishedVersion();
   if(published<=WARDROBE_APP_VERSION){
