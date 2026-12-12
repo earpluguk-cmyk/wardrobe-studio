@@ -1327,9 +1327,12 @@ async function storageInfo(){const photoBytes=records.reduce((a,x)=>a+((x.photo?
  showBackupReminderIfDue();
  let remembered='home';
  try{
+  // The URL hash survives a browser refresh and is the most reliable record of the page being viewed.
+  const hashPage=decodeURIComponent(location.hash.replace(/^#/,'')); 
   const savedPage=sessionStorage.getItem('wardrobe-active-page');
   const savedSection=sessionStorage.getItem('wardrobe-active-section');
-  if(savedPage&&document.getElementById(savedPage)?.classList.contains('page'))remembered=savedPage;
+  if(hashPage&&document.getElementById(hashPage)?.classList.contains('page'))remembered=hashPage;
+  else if(savedPage&&document.getElementById(savedPage)?.classList.contains('page'))remembered=savedPage;
   else if(['home','clothing','outfits','wishlist','holiday','settings'].includes(savedSection))remembered=savedSection;
  }catch(e){}
  go(remembered,true);
