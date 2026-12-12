@@ -805,7 +805,7 @@ async function installWardrobeUpdate(){
   try{htmlResponse=await fetch(htmlUrl.toString(),{cache:'no-store',signal:controller.signal})}
   finally{clearTimeout(timer)}
   if(!htmlResponse||!htmlResponse.ok)throw Error('The latest app page is not available yet. Please try again shortly.');
-  const html=await htmlResponse.text(),match=html.match(/WARDROBE_APP_VERSION\\s*=\\s*(\\d+)/);
+  const html=await htmlResponse.text(),match=html.match(/WARDROBE_APP_VERSION\s*=\s*(\d+)/);
   if(!match||Number(match[1])!==published)throw Error('GitHub Pages is still publishing v'+published+'. Wait a moment, then check again.');
   if('serviceWorker' in navigator){
    setWardrobeOperation('Refreshing the app cache…',true);
