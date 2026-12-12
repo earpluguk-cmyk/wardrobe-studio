@@ -76,9 +76,29 @@ export default {
    form.append("width","1024");form.append("height","1024");form.append("guidance","4");
    const serialized=new Response(form);
    const output=await env.AI.run(MODEL,{multipart:{body:serialized.body,contentType:serialized.headers.get("content-type")}});
-   const image=output?.image||output;
+   let image=output?.image||output;
    if(!image)return json({error:"The image service returned no image. Please try again."},502);
-   return new Response(image,{status:200,headers:{...cors,"Content-Type":"image/png","Cache-Control":"no-store"}});
+   // Workers AI image models commonly return base64 text in output.image.
+   // Sending that text as an image/png body creates a corrupt PNG that the app cannot open.
+   if(typeof image==="string"){
+    const encoded=image.startsWith("data:image/")?image.slice(image.indexOf(",")+1):image;
+    try{
+     const binary=atob(encoded.replace(/\s/g,""));
+     const bytes=new Uint8Array(binary.length);
+     for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+     image=bytes;
+    }catch(error){
+     return json({error:"The image service returned an invalid image encoding. Please try again."},502);
+    }
+   }else if(image instanceof ArrayBuffer){
+    image=new Uint8Array(image);
+   }else if(ArrayBuffer.isView(image)){
+    image=new Uint8Array(image.buffer,image.byteOffset,image.byteLength);
+   }
+   if(!(image instanceof Uint8Array)||!image.byteLength)return json({error:"The image service returned an unreadable image. Please try again."},502);
+   // Check the PNG signature before returning it as image/png.
+   if(image.length<8||image[0]!==137||image[1]!==80||image[2]!==78||image[3]!==71||image[4]!==13||image[5]!==10||image[6]!==26||image[7]!==10)return json({error:"The image service returned data that is not a valid PNG. Please try again."},502);
+   return new Response(image,{status:200,headers:{...cors,"Content-Type":"image/png","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
   }catch(error){return json({error:error?.message||"Image generation failed."},500)}
  }
 };
