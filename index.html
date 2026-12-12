@@ -684,7 +684,7 @@ function renderLatestAddition(){
 }
 function render(){renderLatestAddition();let it=records.filter(x=>x.kind==='item'&&!x.archived),os=records.filter(x=>x.kind==='outfit');$('nItems').textContent=it.length;$('nOutfits').textContent=os.filter(x=>x.status==='Ready').length;$('nWish').textContent=it.filter(x=>x.status!=='Owned').length+os.filter(x=>x.status!=='Ready').length+os.filter(o=>o.status!=='Ready').reduce((n,o)=>n+needToFindCount(o),0);const newestItems=[...it].sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0)).slice(0,4);$('recent').innerHTML=newestItems.map(tile).join('')||empty('Your wardrobe starts here','Add a photo of your first piece.');const season=currentWardrobeSeason();const seasonalLooks=os.filter(x=>x.status==='Ready'&&!isHolidayOutfit(x)&&outfitSeasons(x).some(s=>filterKey(s)===filterKey(season)||filterKey(s)==='all year')).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0)).slice(0,4);$('homeLooksSubtitle').textContent=season+' picks for the season';$('homeLooks').innerHTML=seasonalLooks.map(tile).join('')||empty('No '+season.toLowerCase()+' outfits yet','Add the '+season+' season tag to a Ready outfit and it will appear here.');renderItems();renderOutfits();renderHolidayOutfits();renderTrips();renderWish();renderGalaxy()}
 
-const WARDROBE_APP_VERSION=154;
+const WARDROBE_APP_VERSION=155;
 document.getElementById('wardrobeInstalledVersion').textContent='v'+WARDROBE_APP_VERSION;
 
 // Only code/runtime and connectivity information is logged. Never include wardrobe records or photos.
@@ -1159,7 +1159,7 @@ async function generateLatestAdditionDisplay(itemId){
  const status=$('latestAdditionStatus');if(status)status.textContent='Creating your AI display…';
  try{
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({mode:'latestAddition',itemReferences:[{label:item.name||'Latest addition',itemIds:[item.id],image:item.photo}],selectedItems:[{id:item.id,name:item.name||'Selected product',type:item.type||'',colours:Array.isArray(item.colours)?item.colours:[],brand:item.brand||''}]})});
-  if(!response.ok)throw Error('Latest addition image generation failed');
+  if(!response.ok){let message='Latest addition image generation failed';try{const details=await response.json();if(details.error)message=details.error}catch(e){}throw Error(message)}
   const blob=await response.blob();if(!blob.type.startsWith('image/'))throw Error('The AI service did not return an image');
   const display=await compress(blob);const current=records.find(x=>x.kind==='item'&&x.id===itemId);if(!current||current.photo!==item.photo)return;
   current.latestAdditionPhoto=display;current.latestAdditionAt=Date.now();await put(current);records=await all();renderLatestAddition();
