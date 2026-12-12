@@ -223,7 +223,13 @@ async function fetchForecast(place){
  u.searchParams.set('forecast_days','2');
  u.searchParams.set('current','temperature_2m,apparent_temperature,wind_speed_10m,weather_code');
  u.searchParams.set('hourly','temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m');
- return fetchJSON(u.toString());
+ // Mobile connections can take longer to return a forecast.
+ try {
+  return await fetchJSON(u.toString(),20000);
+ } catch(firstError) {
+  await new Promise(resolve=>setTimeout(resolve,900));
+  return fetchJSON(u.toString(),20000);
+ }
 }
 async function loadPlace(place,isGPS,approximate=false){
  if(busy)return false;
