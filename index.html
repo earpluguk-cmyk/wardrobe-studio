@@ -786,55 +786,56 @@ async function checkWardrobeVersion(){
  }finally{setWardrobeOperation('',false)}
 }
 async function installWardrobeUpdate(){
- const badge=document.getElementById('wardrobeVersionBadge'),msg=document.getElementById('wardrobeVersionMessage');
- setWardrobeOperation('Verifying and downloading latest files…',true);
+ const badge=document.getElementById('wardrobeVersionBadge'),msg=document.getElementById('wardrobeVersionMessage'),install=document.getElementById('wardrobeRefreshButton');
+ setWardrobeOperation('Checking the latest app files…',true);
  if(badge)badge.textContent='Updating';
- if(msg)msg.textContent='Checking that the new version is ready before reloading.';
+ if(msg)msg.textContent='Verifying that version 149 is fully published before installing.';
  try{
   const published=await fetchWardrobePublishedVersion();
   if(published<=WARDROBE_APP_VERSION){
    if(badge)badge.textContent='Up to date';
    if(msg)msg.textContent='No newer version is available to install.';
-   document.getElementById('wardrobeRefreshButton').hidden=true;
+   if(install)install.hidden=true;
    return;
   }
+  const htmlUrl=new URL('./index.html',location.href);
+  htmlUrl.searchParams.set('install-check',String(Date.now()));
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+  let htmlResponse;
+  try{htmlResponse=await fetch(htmlUrl.toString(),{cache:'no-store',signal:controller.signal})}
+  finally{clearTimeout(timer)}
+  if(!htmlResponse||!htmlResponse.ok)throw Error('The latest app page is not available yet. Please try again shortly.');
+  const html=await htmlResponse.text(),match=html.match(/WARDROBE_APP_VERSION\\s*=\\s*(\\d+)/);
+  if(!match||Number(match[1])!==published)throw Error('GitHub Pages is still publishing v'+published+'. Wait a moment, then check again.');
   if('serviceWorker' in navigator){
    setWardrobeOperation('Refreshing the app cache…',true);
    const registration=await navigator.serviceWorker.getRegistration(new URL('./',location.href).href);
    if(registration){
-    const previousWorker=registration.active;
-    await Promise.race([
-     registration.update(),
-     new Promise((_,reject)=>setTimeout(()=>reject(Error('Service worker update check timed out')),10000))
-    ]);
-    const candidate=registration.installing||registration.waiting;
-    if(candidate){
+    await Promise.race([registration.update(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Cache refresh timed out')),12000))]);
+    let worker=registration.installing||registration.waiting;
+    if(worker){
      await Promise.race([
       new Promise((resolve,reject)=>{
-       const finish=()=>{if(candidate.state==='activated')resolve();else if(candidate.state==='redundant')reject(Error('The new app worker could not be activated'))};
-       candidate.addEventListener('statechange',finish);
-       finish();
+       const finish=()=>{if(worker.state==='activated')resolve();else if(worker.state==='redundant')reject(Error('The new app cache could not activate'))};
+       worker.addEventListener('statechange',finish);finish();
       }),
-      new Promise((_,reject)=>setTimeout(()=>reject(Error('The new app worker did not activate in time')),12000))
+      new Promise((_,reject)=>setTimeout(()=>reject(Error('The new app cache did not activate in time')),15000))
      ]);
-    }else if(registration.active&&registration.active!==previousWorker&&registration.active.state!=='activated'){
-     throw Error('The new app worker is not active yet');
     }
    }
   }
-  // Reload the site only after the new worker has had a chance to activate.
-  // IndexedDB and local wardrobe data are never cleared or rewritten here.
   try{sessionStorage.setItem('wardrobe-pending-update',String(published))}catch(e){}
-  setWardrobeOperation('Opening the new version…',true);
-  if(msg)msg.textContent='Reloading the updated website. Your wardrobe data stays in this browser.';
-  const address=new URL(location.href);
+  setWardrobeOperation('Installing v'+published+'…',true);
+  if(msg)msg.textContent='Opening the updated app. Your saved wardrobe and photos will remain untouched.';
+  const address=new URL('./',location.href);
   address.searchParams.set('v',String(published));
   address.searchParams.set('updated',String(Date.now()));
   location.replace(address.toString());
  }catch(error){
-  if(badge)badge.textContent='Update failed';
-  if(msg)msg.textContent='Could not safely complete the update. Your wardrobe has not been cleared. Check your connection and try again.';
+  if(badge)badge.textContent='Update not completed';
+  if(msg)msg.textContent=(error.message||'Could not complete the update.')+' Your saved wardrobe has not been changed.';
   logWardrobeError('Update install',error);
+  if(install)install.hidden=false;
  }finally{setWardrobeOperation('',false)}
 }
 async function runWardrobeHealthCheck(){
