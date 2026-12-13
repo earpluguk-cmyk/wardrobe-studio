@@ -973,12 +973,9 @@ async function runWardrobeHealthCheck(){
    checks.push('ISSUE: Wardrobe data store is not accessible');
   }else{
    try{
-    await new Promise((resolve,reject)=>{
-     const request=db.transaction(STORE,'readonly').objectStore(STORE).count();
-     request.onsuccess=()=>resolve();
-     request.onerror=()=>reject(request.error);
-    });
-    checks.push('OK: Wardrobe data is readable (no records copied)');
+    const currentRecords=await all();
+    if(!validateWardrobeRecords(currentRecords))throw new Error('Wardrobe records failed the ID and record-type integrity check.');
+    checks.push('OK: '+currentRecords.length+' wardrobe records passed integrity checks');
    }catch(error){checks.push('ISSUE: Wardrobe data read failed: '+safeWardrobeError(error));logWardrobeError('Data health check',error)}
   }
   if(db&&db.objectStoreNames.contains(BACKUP_STORE)){
