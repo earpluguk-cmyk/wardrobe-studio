@@ -223,13 +223,8 @@ async function fetchForecast(place){
  u.searchParams.set('forecast_days','2');
  u.searchParams.set('current','temperature_2m,apparent_temperature,wind_speed_10m,weather_code');
  u.searchParams.set('hourly','temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m');
- // Mobile connections can take longer to return a forecast.
- try {
-  return await fetchJSON(u.toString(),20000);
- } catch(firstError) {
-  await new Promise(resolve=>setTimeout(resolve,900));
-  return fetchJSON(u.toString(),20000);
- }
+ // Keep weather strictly optional: one bounded request, then return control to the wardrobe.
+ return fetchJSON(u.toString(),7000);
 }
 async function loadPlace(place,isGPS,approximate=false){
  if(busy)return false;
@@ -277,7 +272,7 @@ async function approximateWeatherPlace(){
  let lastError;
  for(const url of providers){
   try{
-   const raw=await fetchJSON(url,5200);
+   const raw=await fetchJSON(url,3000);
    if(raw.success===false||raw.error===true)throw Error('Approximate location unavailable');
    const latitude=Number(raw.latitude),longitude=Number(raw.longitude);
    if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)throw Error('Invalid approximate coordinates');
