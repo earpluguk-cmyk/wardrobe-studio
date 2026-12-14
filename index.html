@@ -781,7 +781,7 @@ function renderLatestAddition(){
 }
 function render(){renderLatestAddition();let it=records.filter(x=>x.kind==='item'&&!x.archived),os=records.filter(x=>x.kind==='outfit');$('nItems').textContent=it.length;$('nOutfits').textContent=os.filter(x=>x.status==='Ready').length;$('nWish').textContent=it.filter(x=>x.status!=='Owned').length+os.filter(x=>x.status!=='Ready').length+os.filter(o=>o.status!=='Ready').reduce((n,o)=>n+needToFindCount(o),0);const newestItems=[...it].sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0)).slice(0,4);$('recent').innerHTML=newestItems.map(tile).join('')||empty('Your wardrobe starts here','Add a photo of your first piece.');const season=currentWardrobeSeason();const seasonalLooks=os.filter(x=>x.status==='Ready'&&!isHolidayOutfit(x)&&outfitSeasons(x).some(s=>filterKey(s)===filterKey(season)||filterKey(s)==='all year')).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0)).slice(0,4);$('homeLooksSubtitle').textContent=season+' picks for the season';$('homeLooks').innerHTML=seasonalLooks.map(tile).join('')||empty('No '+season.toLowerCase()+' outfits yet','Add the '+season+' season tag to a Ready outfit and it will appear here.');renderItems();renderOutfits();renderHolidayOutfits();renderTrips();renderWish();renderGalaxy()}
 
-const WARDROBE_APP_VERSION=167;
+const WARDROBE_APP_VERSION=168;
 document.getElementById('wardrobeInstalledVersion').textContent='v'+WARDROBE_APP_VERSION;
 function verifyPendingWardrobeUpdate(){let pending=0;try{pending=Number(sessionStorage.getItem('wardrobe-pending-update')||0)}catch(e){}if(!pending)return;try{sessionStorage.removeItem('wardrobe-pending-update')}catch(e){}const badge=document.getElementById('wardrobeVersionBadge'),message=document.getElementById('wardrobeVersionMessage');if(WARDROBE_APP_VERSION>=pending){if(badge)badge.textContent='Update installed';if(message)message.textContent='Successfully installed and verified v'+WARDROBE_APP_VERSION+'. Your saved wardrobe was preserved.'}else{const error=new Error('The update to v'+pending+' did not verify after reload. This app is still running v'+WARDROBE_APP_VERSION+'.');logWardrobeError('Update install verification',error);if(badge)badge.textContent='Update not verified';if(message)message.textContent=error.message+' Your saved wardrobe has not been changed.'}}
 
@@ -839,8 +839,7 @@ function wardrobeReport(){
  const heading=['WARDROBE DIAGNOSTICS','Generated: '+new Date().toLocaleString('en-GB'),'Running version: v'+WARDROBE_APP_VERSION,'Published version: '+(wardrobePublishedVersion===null?'Not checked':'v'+wardrobePublishedVersion),'Browser: '+wardrobeBrowserLabel(),'Connectivity: '+(navigator.onLine?'Browser reports online':'Browser reports offline'),'', 'HEALTH CHECK'];
  const activeLogs=active.length?active.map(x=>x.time+' | '+x.source+' | '+x.message):['No active errors recorded.'];
  const historicalLogs=historical.length?historical.map(x=>x.time+' | '+x.source+' | '+x.message):['No historical errors recorded.'];
- return heading.concat(wardrobeHealthLines,'','ACTIVE ERRORS ('+active.length+')',activeLogs,'','HISTORICAL / RESOLVED ERRORS ('+historical.length+')',historicalLogs).join('
-');
+ return heading.concat(wardrobeHealthLines,'','ACTIVE ERRORS ('+active.length+')',activeLogs,'','HISTORICAL / RESOLVED ERRORS ('+historical.length+')',historicalLogs).join('\\n');
 }
 function renderWardrobeDiagnostics(){
  const count=document.getElementById('wardrobeDiagnosticsCount'),report=document.getElementById('wardrobeDiagnosticsReport');
