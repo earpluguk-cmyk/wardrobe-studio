@@ -714,6 +714,7 @@ function readGalaxyVideo(file){
   reader.onload=()=>resolve(reader.result);
   reader.onerror=()=>reject(Error('The video could not be read.'));
   reader.readAsDataURL(file);
+ });
 }
 function processGalaxyImage(file){
  return new Promise((resolve,reject)=>{
