@@ -741,22 +741,33 @@ async function addGalaxyPhotos(event){
  if(!files.length)return;
  const button=$('galaxyAddButton'),message=$('galaxyFeedback');
  button.disabled=true;
- let saved=0,failed=0;
- message.textContent='Adding '+files.length+' photo'+(files.length===1?'':'s')+'…';
+ let saved=0,failed=0,photoCount=0,videoCount=0;
+ message.textContent='Adding '+files.length+' item'+(files.length===1?'':'s')+'…';
  try{
   for(let i=0;i<files.length;i++){
    try{
-    const photo=await processGalaxyImage(files[i]),stamp=Date.now();
-    await put({id:uid(),kind:'galaxy',photo,created:stamp,updated:stamp,galaxyOrder:-(stamp*1000+i)});
+    const file=files[i],stamp=Date.now(),id=uid();
+    if(file.type.startsWith('video/')){
+     const video=await readGalaxyVideo(file);
+     await put({id,kind:'galaxy',mediaType:'video',video,videoName:file.name||'style-video',videoMime:file.type,created:stamp,updated:stamp,galaxyOrder:-(stamp*1000+i)});
+     videoCount++;
+    }else{
+     const photo=await processGalaxyImage(file);
+     await put({id,kind:'galaxy',mediaType:'image',photo,created:stamp,updated:stamp,galaxyOrder:-(stamp*1000+i)});
+     photoCount++;
+    }
     saved++;
-   }catch(error){failed++;console.warn('Galaxy image was not saved:',error);if(typeof logWardrobeError==='function')logWardrobeError('Galaxy photo upload',error)}
+   }catch(error){failed++;console.warn('Gallery media was not saved:',error);if(typeof logWardrobeError==='function')logWardrobeError('Gallery media upload',error)}
   }
   records=await all();
   renderGalaxy();
-  message.textContent=saved?(saved+' photo'+(saved===1?'':'s')+' saved to Gallery.'+(failed?' '+failed+' could not be added.':'')):'No photos were added. Try a different image or check your phone storage.';
+  const parts=[];
+  if(photoCount)parts.push(photoCount+' photo'+(photoCount===1?'':'s'));
+  if(videoCount)parts.push(videoCount+' video'+(videoCount===1?'':'s'));
+  message.textContent=saved?(parts.join(' and ')+' saved to Gallery.'+(failed?' '+failed+' could not be added.':'')):'No media was added. Videos must be 50 MB or smaller; check the file format and available phone storage.';
  }catch(error){
-  message.textContent='Gallery could not finish saving these photos. Your existing photos have not been removed.';
-  if(typeof logWardrobeError==='function')logWardrobeError('Galaxy upload',error);
+  message.textContent='Gallery could not finish saving these items. Your existing photos and videos have not been removed.';
+  if(typeof logWardrobeError==='function')logWardrobeError('Gallery upload',error);
  }finally{event.target.value='';button.disabled=false}
 }
 function openGalaxyPhoto(id){
