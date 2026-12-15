@@ -286,7 +286,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .galaxy-head .primary{white-space:nowrap;flex-shrink:0}
 .galaxy-board{column-count:2;column-gap:10px}
 .galaxy-card{display:block;break-inside:avoid;width:100%;margin:0 0 10px;padding:0;background:#e9e5de;border:0;border-radius:13px;overflow:hidden;text-align:left;line-height:0;box-shadow:0 3px 15px #25211c0c;cursor:pointer}
-.galaxy-card img,.galaxy-card video{display:block;width:100%;height:auto}.galaxy-card video{background:#242421;object-fit:cover}.galaxy-video-mark{position:absolute;right:9px;bottom:9px;padding:5px 8px;border-radius:20px;background:#242421b8;color:#fff;font-size:9px;letter-spacing:.5px;line-height:1.2;pointer-events:none}.galaxy-card{position:relative}.galaxy-viewer-video{display:block;max-width:100%;max-height:calc(96dvh - 157px);width:auto;height:auto;object-fit:contain;margin:auto;border-radius:11px;background:#111}
+.galaxy-card img,.galaxy-card video{display:block;width:100%;height:auto}.galaxy-video-frame{position:relative;display:block;width:100%;aspect-ratio:4/5;background:#242421;overflow:hidden}.galaxy-card .galaxy-video-frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#242421}.galaxy-video-mark{position:absolute;right:9px;bottom:9px;padding:5px 8px;border-radius:20px;background:#242421b8;color:#fff;font-size:9px;letter-spacing:.5px;line-height:1.2;pointer-events:none}.galaxy-card{position:relative}.galaxy-viewer-video{display:block;max-width:100%;max-height:calc(96dvh - 157px);width:auto;height:auto;object-fit:contain;margin:auto;border-radius:11px;background:#111}
 .galaxy-card:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .galaxy-board:has(.galaxy-empty){column-count:1}
 .galaxy-empty{column-span:all;min-height:330px;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:38px 24px;text-align:center;background:#eeeae3;border:1px dashed #d6cfc5;border-radius:20px}
@@ -684,7 +684,7 @@ function renderGalaxy(){
  const photos=galaxyPhotos();
  board.innerHTML=photos.length?photos.map(x=>{
   const isVideo=x.mediaType==='video'||!!x.video;
-  const media=isVideo?'<video class="galaxy-card-video" data-video-src="'+esc(x.video||x.photo)+'" muted playsinline loop autoplay preload="none" aria-label="Style inspiration video"></video><span class="galaxy-video-mark">VIDEO</span>':'<img src="'+esc(x.photo)+'" alt="Saved style inspiration" loading="lazy">';
+  const media=isVideo?'<span class="galaxy-video-frame"><video class="galaxy-card-video" data-video-src="'+esc(x.video||x.photo)+'" muted playsinline loop autoplay preload="metadata" aria-label="Style inspiration video"></video></span><span class="galaxy-video-mark">VIDEO</span>':'<img src="'+esc(x.photo)+'" alt="Saved style inspiration" loading="lazy">';
   return '<button class="galaxy-card" type="button" data-id="'+esc(x.id)+'" onclick="openGalaxyPhoto(this.dataset.id)" aria-label="View Gallery '+(isVideo?'video':'photo')+'">'+media+'</button>';
  }).join(''):'<div class="galaxy-empty"><div class="galaxy-empty-icon" aria-hidden="true">✦</div><h3>Collect what inspires you</h3><p>Save outfit photos, videos and style ideas here. No tags, categories or extra steps.</p><button class="primary" type="button" onclick="$(\'galaxyUpload\').click()">＋ Add your first photos or videos</button></div>';
  observeGalaxyVideos();
@@ -699,11 +699,12 @@ function observeGalaxyVideos(){
  }
  galaxyVideoObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{
   const video=entry.target;
-  if(entry.isIntersecting&&entry.intersectionRatio>=.35){
+  if(entry.isIntersecting){
    if(!video.src)video.src=video.dataset.videoSrc;
-   video.play().catch(()=>{});
+   if(entry.intersectionRatio>=.35)video.play().catch(()=>{});
+   else video.pause();
   }else video.pause();
- }),{threshold:[0,.35,.6],rootMargin:'80px 0px'});
+ }),{threshold:[0,.35,.6],rootMargin:'260px 0px'});
  videos.forEach(video=>galaxyVideoObserver.observe(video));
 }
 function readGalaxyVideo(file){
@@ -895,7 +896,7 @@ function renderLatestAddition(){
 }
 function render(){renderLatestAddition();let it=records.filter(x=>x.kind==='item'&&!x.archived),os=records.filter(x=>x.kind==='outfit');$('nItems').textContent=it.length;$('nOutfits').textContent=os.filter(x=>x.status==='Ready').length;$('nWish').textContent=it.filter(x=>x.status!=='Owned').length+os.filter(x=>x.status!=='Ready').length+os.filter(o=>o.status!=='Ready').reduce((n,o)=>n+needToFindCount(o),0);const newestItems=[...it].sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0)).slice(0,4);$('recent').innerHTML=newestItems.map(x=>tile(x,false)).join('')||empty('Your wardrobe starts here','Add a photo of your first piece.');const season=currentWardrobeSeason();const seasonalLooks=os.filter(x=>x.status==='Ready'&&!isHolidayOutfit(x)&&outfitSeasons(x).some(s=>filterKey(s)===filterKey(season)||filterKey(s)==='all year')).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0)).slice(0,4);$('homeLooksSubtitle').textContent=season+' picks for the season';$('homeLooks').innerHTML=seasonalLooks.map(tile).join('')||empty('No '+season.toLowerCase()+' outfits yet','Add the '+season+' season tag to a Ready outfit and it will appear here.');renderItems();renderOutfits();renderHolidayOutfits();renderTrips();renderWish();renderGalaxy()}
 
-const WARDROBE_APP_VERSION=196;
+const WARDROBE_APP_VERSION=197;
 document.getElementById('wardrobeInstalledVersion').textContent='v'+WARDROBE_APP_VERSION;
 function verifyPendingWardrobeUpdate(){let pending=0;try{pending=Number(sessionStorage.getItem('wardrobe-pending-update')||0)}catch(e){}if(!pending)return;try{sessionStorage.removeItem('wardrobe-pending-update')}catch(e){}const badge=document.getElementById('wardrobeVersionBadge'),message=document.getElementById('wardrobeVersionMessage');if(WARDROBE_APP_VERSION>=pending){if(badge)badge.textContent='Update installed';if(message)message.textContent='Successfully installed and verified v'+WARDROBE_APP_VERSION+'. Your saved wardrobe was preserved.'}else{const error=new Error('The update to v'+pending+' did not verify after reload. This app is still running v'+WARDROBE_APP_VERSION+'.');logWardrobeError('Update install verification',error);if(badge)badge.textContent='Update not verified';if(message)message.textContent=error.message+' Your saved wardrobe has not been changed.'}}
 
