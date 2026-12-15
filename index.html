@@ -781,7 +781,7 @@ function renderLatestAddition(){
 }
 function render(){renderLatestAddition();let it=records.filter(x=>x.kind==='item'&&!x.archived),os=records.filter(x=>x.kind==='outfit');$('nItems').textContent=it.length;$('nOutfits').textContent=os.filter(x=>x.status==='Ready').length;$('nWish').textContent=it.filter(x=>x.status!=='Owned').length+os.filter(x=>x.status!=='Ready').length+os.filter(o=>o.status!=='Ready').reduce((n,o)=>n+needToFindCount(o),0);const newestItems=[...it].sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0)).slice(0,4);$('recent').innerHTML=newestItems.map(tile).join('')||empty('Your wardrobe starts here','Add a photo of your first piece.');const season=currentWardrobeSeason();const seasonalLooks=os.filter(x=>x.status==='Ready'&&!isHolidayOutfit(x)&&outfitSeasons(x).some(s=>filterKey(s)===filterKey(season)||filterKey(s)==='all year')).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0)).slice(0,4);$('homeLooksSubtitle').textContent=season+' picks for the season';$('homeLooks').innerHTML=seasonalLooks.map(tile).join('')||empty('No '+season.toLowerCase()+' outfits yet','Add the '+season+' season tag to a Ready outfit and it will appear here.');renderItems();renderOutfits();renderHolidayOutfits();renderTrips();renderWish();renderGalaxy()}
 
-const WARDROBE_APP_VERSION=171;
+const WARDROBE_APP_VERSION=172;
 document.getElementById('wardrobeInstalledVersion').textContent='v'+WARDROBE_APP_VERSION;
 function verifyPendingWardrobeUpdate(){let pending=0;try{pending=Number(sessionStorage.getItem('wardrobe-pending-update')||0)}catch(e){}if(!pending)return;try{sessionStorage.removeItem('wardrobe-pending-update')}catch(e){}const badge=document.getElementById('wardrobeVersionBadge'),message=document.getElementById('wardrobeVersionMessage');if(WARDROBE_APP_VERSION>=pending){if(badge)badge.textContent='Update installed';if(message)message.textContent='Successfully installed and verified v'+WARDROBE_APP_VERSION+'. Your saved wardrobe was preserved.'}else{const error=new Error('The update to v'+pending+' did not verify after reload. This app is still running v'+WARDROBE_APP_VERSION+'.');logWardrobeError('Update install verification',error);if(badge)badge.textContent='Update not verified';if(message)message.textContent=error.message+' Your saved wardrobe has not been changed.'}}
 
@@ -908,11 +908,13 @@ async function checkWardrobeVersion(){
 }
 async function installWardrobeUpdate(){
  const badge=document.getElementById('wardrobeVersionBadge'),msg=document.getElementById('wardrobeVersionMessage'),install=document.getElementById('wardrobeRefreshButton');
+ const withTimeout=(promise,ms,label)=>Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+' timed out. Your current app is still available; try again when your connection is stable.')),ms))]);
+ let navigationStarted=false;
  setWardrobeOperation('Checking the latest app files…',true);
  if(badge)badge.textContent='Updating';
  if(msg)msg.textContent='Verifying the latest app before installing it.';
  try{
-  const published=await fetchWardrobePublishedVersion();
+  const published=await withTimeout(fetchWardrobePublishedVersion(),18000,'Version check');
   if(published<=WARDROBE_APP_VERSION){
    if(badge)badge.textContent='Up to date';
    if(msg)msg.textContent='No newer version is available to install.';
@@ -921,45 +923,65 @@ async function installWardrobeUpdate(){
   }
   const htmlUrl=new URL('./index.html',location.href);
   htmlUrl.searchParams.set('install-check',String(Date.now()));
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
-  let htmlResponse;try{htmlResponse=await fetch(htmlUrl.toString(),{cache:'no-store',signal:controller.signal})}finally{clearTimeout(timer)}
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
+  let htmlResponse;
+  try{htmlResponse=await fetch(htmlUrl.toString(),{cache:'no-store',signal:controller.signal})}
+  finally{clearTimeout(timer)}
   if(!htmlResponse||!htmlResponse.ok)throw Error('The latest app page is not available yet. Try again shortly.');
-  const html=await htmlResponse.text(),match=html.match(/WARDROBE_APP_VERSION\s*=\s*(\d+)/);
+  const html=await htmlResponse.text(),match=html.match(/WARDROBE_APP_VERSION\\s*=\\s*(\\d+)/);
   if(!match||Number(match[1])!==published)throw Error('The website is still publishing v'+published+'. Wait a moment and check again.');
   if(!('serviceWorker' in navigator))throw Error('This browser cannot install the app update automatically.');
-  setWardrobeOperation('Installing the new app files…',true);
+  setWardrobeOperation('Preparing the new app files…',true);
   const scriptUrl=new URL('./sw.js',location.href);
   scriptUrl.searchParams.set('v',String(published));
   const scope=new URL('./',location.href).href;
-  const registration=await navigator.serviceWorker.register(scriptUrl.toString(),{scope,updateViaCache:'none'});
-  await registration.update();
-  let worker=registration.installing||registration.waiting;
-  if(!worker&&registration.active&&registration.active.scriptURL===scriptUrl.toString())worker=registration.active;
-  if(!worker)throw Error('The new offline app files have not started installing yet. Please try again.');
-  if(worker.state!=='activated'){
-   await Promise.race([
-    new Promise((resolve,reject)=>{
-     const check=()=>{if(worker.state==='activated')resolve();else if(worker.state==='redundant')reject(Error('The new app files could not be activated.'))};
-     worker.addEventListener('statechange',check);check();
-    }),
-    new Promise((_,reject)=>setTimeout(()=>reject(Error('The new app files did not finish installing. Try again.')),25000))
-   ]);
+  const registration=await withTimeout(navigator.serviceWorker.register(scriptUrl.toString(),{scope,updateViaCache:'none'}),18000,'Service-worker registration');
+  await withTimeout(registration.update(),18000,'Service-worker update check');
+  const isTargetWorker=worker=>{
+   if(!worker)return false;
+   try{return new URL(worker.scriptURL).searchParams.get('v')===String(published)}catch(e){return false}
+  };
+  if(!isTargetWorker(registration.active)){
+   setWardrobeOperation('Installing and activating v'+published+'…',true);
+   await withTimeout(new Promise((resolve,reject)=>{
+    let finished=false;
+    const finish=(error)=>{
+     if(finished)return;finished=true;
+     if(registration.installing)registration.installing.removeEventListener('statechange',check);
+     if(registration.waiting)registration.waiting.removeEventListener('statechange',check);
+     navigator.serviceWorker.removeEventListener('controllerchange',check);
+     error?reject(error):resolve();
+    };
+    const check=()=>{
+     if(isTargetWorker(registration.active)&&registration.active.state==='activated')finish();
+     else if(registration.installing?.state==='redundant'||registration.waiting?.state==='redundant')finish(Error('The new app files could not be activated.'));
+    };
+    const attach=worker=>{if(worker)worker.addEventListener('statechange',check)};
+    attach(registration.installing);attach(registration.waiting);
+    registration.addEventListener('updatefound',()=>attach(registration.installing));
+    navigator.serviceWorker.addEventListener('controllerchange',check);
+    check();
+   }),35000,'App activation');
   }
-  if(!registration.active||registration.active.state!=='activated'||registration.active.scriptURL!==scriptUrl.toString())throw Error('The new app files are not active yet. Your current app has been left open.');
+  if(!isTargetWorker(registration.active)||registration.active.state!=='activated')throw Error('The new app files are not active yet. Your current app has been left open.');
   try{sessionStorage.setItem('wardrobe-pending-update',String(published))}catch(e){}
   if(msg)msg.textContent='Opening v'+published+'. Your saved wardrobe and photos will remain untouched.';
   const address=new URL('./',location.href);
   address.searchParams.set('v',String(published));
   address.searchParams.set('updated',String(Date.now()));
-  const rememberedPage=sessionStorage.getItem('wardrobe-active-page')||location.hash.replace(/^#/,'');
+  let rememberedPage='';
+  try{rememberedPage=sessionStorage.getItem('wardrobe-active-page')||location.hash.replace(/^#/,'')}catch(e){}
   if(rememberedPage&&/^[A-Za-z][\\w-]*$/.test(rememberedPage))address.hash=rememberedPage;
+  navigationStarted=true;
   location.replace(address.toString());
  }catch(error){
   if(badge)badge.textContent='Update not completed';
-  if(msg)msg.textContent=(error.message||'Could not complete the update.')+' Your saved wardrobe has not been changed.';
+  if(msg)msg.textContent=(error.message||'Could not complete the update.')+' Your current app and saved wardrobe have been left in place. You can safely try again.';
   logWardrobeError('Update install',error);
   if(install)install.hidden=false;
- }finally{setWardrobeOperation('',false)}
+ }finally{
+  if(!navigationStarted)setWardrobeOperation('',false);
+ }
 }
 async function runWardrobeHealthCheck(){
  const button=document.getElementById('wardrobeHealthButton');
