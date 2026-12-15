@@ -928,7 +928,7 @@ async function installWardrobeUpdate(){
   try{htmlResponse=await fetch(htmlUrl.toString(),{cache:'no-store',signal:controller.signal})}
   finally{clearTimeout(timer)}
   if(!htmlResponse||!htmlResponse.ok)throw Error('The latest app page is not available yet. Try again shortly.');
-  const html=await htmlResponse.text(),match=html.match(/WARDROBE_APP_VERSION\\s*=\\s*(\\d+)/);
+  const html=await htmlResponse.text(),match=html.match(/WARDROBE_APP_VERSION\s*=\s*(\\d+)/);
   if(!match||Number(match[1])!==published)throw Error('The website is still publishing v'+published+'. Wait a moment and check again.');
   if(!('serviceWorker' in navigator))throw Error('This browser cannot install the app update automatically.');
   setWardrobeOperation('Preparing the new app files…',true);
@@ -971,7 +971,7 @@ async function installWardrobeUpdate(){
   address.searchParams.set('updated',String(Date.now()));
   let rememberedPage='';
   try{rememberedPage=sessionStorage.getItem('wardrobe-active-page')||location.hash.replace(/^#/,'')}catch(e){}
-  if(rememberedPage&&/^[A-Za-z][\\w-]*$/.test(rememberedPage))address.hash=rememberedPage;
+  if(rememberedPage&&/^[A-Za-z][\w-]*$/.test(rememberedPage))address.hash=rememberedPage;
   navigationStarted=true;
   location.replace(address.toString());
  }catch(error){
