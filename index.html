@@ -1527,8 +1527,8 @@ try{getCloudClient()}catch(authInitError){logWardrobeError('Cloud sign-in initia
   }
   await seedProgressHistory();
   // Standardise existing clothing names in one safe IndexedDB transaction.
-  await migrateWardrobeItemNames();
-  await createAutomaticBackup(true);
+  const renamedWardrobeItems=await migrateWardrobeItemNames();
+  await createAutomaticBackup(renamedWardrobeItems>0);
   try{if(navigator.storage?.persist)await navigator.storage.persist()}catch(storageError){logWardrobeError('Persistent storage request',storageError)}
  }catch(error){
   console.error('Wardrobe database could not be opened:',error);
