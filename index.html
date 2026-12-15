@@ -773,9 +773,17 @@ async function addGalaxyPhotos(event){
 function openGalaxyPhoto(id){
  const photo=records.find(x=>x.kind==='galaxy'&&x.id===id);if(!photo)return;
  activeGalaxyPhoto=id;
- $('galaxyViewerImage').src=photo.photo;
- $('galaxyDownload').href=photo.photo;
- $('galaxyDownload').download='galaxy-photo-'+id.slice(0,8)+'.jpg';
+ const image=$('galaxyViewerImage'),video=$('galaxyViewerVideo'),download=$('galaxyDownload'),isVideo=photo.mediaType==='video'||!!photo.video;
+ if(isVideo){
+  image.hidden=true;image.removeAttribute('src');
+  video.hidden=false;video.src=photo.video||photo.photo;video.muted=true;video.loop=true;video.playsInline=true;video.play().catch(()=>{});
+  const mime=photo.videoMime||'video/mp4',extension=mime.includes('quicktime')?'mov':mime.includes('webm')?'webm':'mp4';
+  download.href=photo.video||photo.photo;download.download=(photo.videoName||'gallery-video').replace(/\.[^.]+$/,'')+'.'+extension;
+ }else{
+  video.pause();video.removeAttribute('src');video.load();video.hidden=true;
+  image.hidden=false;image.src=photo.photo;
+  download.href=photo.photo;download.download='gallery-photo-'+id.slice(0,8)+'.jpg';
+ }
  const photos=galaxyPhotos(),index=photos.findIndex(x=>x.id===id);
  $('galaxyMoveEarlier').disabled=index<=0;
  $('galaxyMoveLater').disabled=index>=photos.length-1;
@@ -784,6 +792,7 @@ function openGalaxyPhoto(id){
 }
 function closeGalaxyPhoto(){
  const viewer=$('galaxyViewer');if(viewer)viewer.hidden=true;
+ const video=$('galaxyViewerVideo');if(video){video.pause();video.removeAttribute('src');video.load();video.hidden=true}
  activeGalaxyPhoto=null;
  document.body.style.overflow='';
 }
