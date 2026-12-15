@@ -813,12 +813,16 @@ let galleryDeleteBusy=false;
 function deleteGalaxyPhoto(){
  const selected=records.find(x=>x.id===activeGalaxyPhoto&&x.kind==='galaxy');
  if(!selected)return;
- $('galleryDeletePreview').hidden=selected.mediaType==='video'||!!selected.video;\n $('galleryDeletePreview').src=selected.photo||'';\n const deleteCopy=$('galleryDeleteModal').querySelector('.gallery-delete-photo-row span');if(deleteCopy)deleteCopy.textContent=(selected.mediaType==='video'||selected.video?'Video clip':'Photo')+' selected. Only this Gallery item will be deleted; your wardrobe and outfits will stay unchanged.';
+ const isVideo=selected.mediaType==='video'||!!selected.video;
+ $('galleryDeletePreview').hidden=isVideo;
+ $('galleryDeletePreview').src=selected.photo||'';
+ const deleteCopy=$('galleryDeleteModal').querySelector('.gallery-delete-photo-row span');
+ if(deleteCopy)deleteCopy.textContent=(isVideo?'Video clip':'Photo')+' selected. Only this Gallery item will be deleted; your wardrobe and outfits will stay unchanged.';
  $('galleryDeleteError').classList.remove('show');
  $('galleryDeleteError').textContent='';
  $('galleryDeleteModal').classList.add('show');
  $('galleryDeleteConfirmButton').disabled=false;
- $('galleryDeleteConfirmButton').textContent='Delete photo';
+ $('galleryDeleteConfirmButton').textContent=isVideo?'Delete video':'Delete photo';
  $('galleryDeleteCancel').disabled=false;
  $('galleryDeleteModal').querySelector('.close').disabled=false;
  $('galleryDeleteCancel').focus();
