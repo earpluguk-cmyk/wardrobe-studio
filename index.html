@@ -1321,6 +1321,11 @@ function openForm(k,status='',id=''){
     <div class="field"><label>Categories (choose any)</label>${checks('categories',contexts,x.categories||(x.category?[x.category]:[]))}</div>
     <div class="field"><label>Seasons (choose any)</label>${checks('seasons',['Spring','Summer','Autumn','Winter','Holiday','All year'],outfitSeasons(x))}</div>
     <div class="field"><label>Outfit status</label><select name="status">${[{value:'In Progress',label:'In Progress'},{value:'Need to Try On',label:'Need to Try On'},{value:'Ready',label:'Ready'}].map(s=>`<option value="${s.value}" ${(s.value===(x.status==='Ready'?'Ready':x.status==='Need to Try On'?'Need to Try On':'In Progress'))?'selected':''}>${s.label}</option>`).join('')}</select></div>
+    <div class="field"><label>Fresh trim / Hat</label><select name="suitability">
+      <option ${((x.suitability||legacySuitability(x))==='Fresh trim')?'selected':''}>Fresh trim</option>
+      <option ${((x.suitability||legacySuitability(x))==='Hat needed')?'selected':''}>Hat needed</option>
+      <option ${((x.suitability||legacySuitability(x))==='Either')?'selected':''}>Either</option>
+    </select></div>
     <div class="field"><label>Find pieces for this outfit</label>
       <input id="outfitItemSearch" placeholder="Search jeans, jumpers, colours…" oninput="filterOutfitPicker()">
       <select id="outfitItemType" style="margin-top:8px" onchange="filterOutfitPicker()"><option value="All">All types</option>${types.map(t=>'<option>'+esc(t)+'</option>').join('')}</select>
@@ -1330,11 +1335,7 @@ function openForm(k,status='',id=''){
       <div id="outfitColourPicker" class="checks" style="margin-top:7px">${['Neutral',...colourOptions].map(c=>`<label><input type="checkbox" name="outfitColours" value="${c}" onchange="filterOutfitPicker()"> ${c}</label>`).join('')}</div>
       <div id="outfitItemPicker" class="outfit-pick-grid" style="margin-top:10px">${picker}</div>
     </div>
-    <div class="field"><label>Fresh trim / Hat</label><select name="suitability">
-      <option ${((x.suitability||legacySuitability(x))==='Fresh trim')?'selected':''}>Fresh trim</option>
-      <option ${((x.suitability||legacySuitability(x))==='Hat needed')?'selected':''}>Hat needed</option>
-      <option ${((x.suitability||legacySuitability(x))==='Either')?'selected':''}>Either</option>
-    </select></div>`;
+  `;
   }
   if(k==='outfit'){
     const alternatives=records.filter(o=>o.kind==='outfit'&&o.id!==x.id&&o.status==='Ready').sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0));
