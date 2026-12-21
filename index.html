@@ -937,7 +937,7 @@ async function generateLatestAdditionDisplay(itemId,force=false){
  return false;
 }
 }
-let latestAdditionGenerationAttemptedFor='';
+
 function retryLatestAdditionDisplay(){const latest=[...records].filter(x=>x.kind==='item'&&!x.archived&&x.photo).sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0))[0];if(!latest)return;latestAdditionGenerationAttemptedFor='';renderLatestAddition()}
 function renderLatestAddition(){
  const section=$('latestAdditionSection');if(!section)return;
