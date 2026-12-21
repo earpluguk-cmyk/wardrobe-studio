@@ -391,7 +391,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
      </div>
   </div>
 </section>
-<section class="latest-addition" id="latestAdditionSection" hidden aria-label="The latest addition"><div class="latest-addition-copy"><span>THE LATEST ADDITION</span><p id="latestAdditionStatus" role="status" aria-live="polite"></p><button id="latestAdditionRetry" class="secondary" type="button" onclick="retryLatestAdditionDisplay()" hidden style="margin-top:10px">Try again</button></div><img id="latestAdditionImage" alt="AI display of your latest wardrobe addition" style="display:none"></section><div class="head"><div><h2>Recently added</h2><p>Your newest pieces first</p></div><button class="secondary" onclick="go('clothing')">View all</button></div><div class="grid" id="recent"></div><div class="head"><div><h2>Ready outfits</h2><p id="homeLooksSubtitle">Seasonal picks for your wardrobe</p></div><button class="secondary" onclick="go('outfits')">View all</button></div><div class="grid" id="homeLooks"></div><button class="progress-home-entry" type="button" onclick="go(&quot;holiday&quot;,true)"><span class="progress-home-icon">✈</span><span><strong>Holiday</strong><small>Your holiday outfits and trip planner</small></span><span class="settings-hub-arrow">›</span></button></section>
+<section class="latest-addition" id="latestAdditionSection" hidden aria-label="The latest addition"><div class="latest-addition-copy"><span>THE LATEST ADDITION</span><p id="latestAdditionStatus" role="status" aria-live="polite"></p><button id="latestAdditionRetry" class="secondary" type="button" onclick="refreshLatestAdditionDisplay()" hidden style="margin-top:10px">Change image</button></div><img id="latestAdditionImage" alt="AI display of your latest wardrobe addition" style="display:none"></section><div class="head"><div><h2>Recently added</h2><p>Your newest pieces first</p></div><button class="secondary" onclick="go('clothing')">View all</button></div><div class="grid" id="recent"></div><div class="head"><div><h2>Ready outfits</h2><p id="homeLooksSubtitle">Seasonal picks for your wardrobe</p></div><button class="secondary" onclick="go('outfits')">View all</button></div><div class="grid" id="homeLooks"></div><button class="progress-home-entry" type="button" onclick="go(&quot;holiday&quot;,true)"><span class="progress-home-icon">✈</span><span><strong>Holiday</strong><small>Your holiday outfits and trip planner</small></span><span class="settings-hub-arrow">›</span></button></section>
 <section class="page" id="clothing"><div class="head"><div><h2>Clothing</h2><p>Every piece, ready to style</p></div><div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end"><button class="secondary" onclick="openProductImporter()">Paste &amp; find product</button><button class="primary" onclick="openForm('item')">＋ Add item</button></div></div><div class="filter-layout clothing-filter-layout"><div id="itemChips"></div><div class="clothing-filter-grid"><div id="itemStatusControl" class="field"><select id="itemStatusFilter" aria-label="Filter clothing by status" onchange="itemStatusFilters=this.value==='All'?[]:[this.value];renderItems()"><option value="All">All statuses</option><option value="Owned">Owned</option><option value="Need to buy">Need to buy</option><option value="Ordered">Ordered</option><option value="Need to find">Need to find</option></select></div><div id="typeChips"></div><div id="colourChips"></div><div class="field"><select id="itemSort" aria-label="Sort clothing" onchange="itemSort=this.value;renderItems()"><option value="newest">Newest added</option><option value="oldest">Oldest added</option><option value="az">Name A–Z</option></select></div></div></div><div class="clothing-search-wrap"><input class="search clothing-search" id="itemQ" placeholder="Search your wardrobe…" oninput="renderItems()"></div><div class="grid" id="itemGrid"></div></section>
 
 <section class="page" id="outfits"><div class="head"><div><h2>Outfits</h2><p>All your outfits, organised by status</p></div><button class="primary" onclick="openForm('outfit')">＋ New outfit</button></div><input class="search" id="outfitQ" placeholder="Search outfits, season, notes…" oninput="renderOutfits()"><div class="filter-layout"><div class="chips outfit-category-chips" id="outfitChips"></div><div class="filter-pair"><div id="suitabilityChips"></div><div id="seasonChips"></div></div></div><div class="grid" id="outfitGrid"></div></section>
@@ -916,10 +916,13 @@ document.addEventListener('keydown',e=>{
 
 function currentWardrobeSeason(date=new Date()){const month=date.getMonth();return month===11||month<=1?'Winter':month>=2&&month<=4?'Spring':month>=5&&month<=7?'Summer':'Autumn'}
 let latestAdditionGenerationAttemptedFor='';
+let latestAdditionGenerationInProgress=false;
 async function generateLatestAdditionDisplay(itemId,force=false){
  const item=records.find(x=>x.kind==='item'&&x.id===itemId);if(!item||!item.photo||(!force&&item.latestAdditionPhoto))return false;
  const endpoint=aiOutfitEndpoint(),token=aiOutfitToken();if(!endpoint||!token)return false;
- const status=$('latestAdditionStatus');if(status)status.textContent='Creating your AI display…';
+ const status=$('latestAdditionStatus'),retry=$('latestAdditionRetry'),image=$('latestAdditionImage');
+ if(status)status.textContent=force?'Creating a new AI display…':'Creating your AI display…';
+ if(retry){retry.hidden=true;retry.disabled=true;retry.textContent='Creating…'}
  try{
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({mode:'latestAddition',itemReferences:[{label:item.name||'Latest addition',itemIds:[item.id],image:item.photo}],selectedItems:[{id:item.id,name:item.name||'Selected product',type:item.type||'',colours:Array.isArray(item.colours)?item.colours:[],brand:item.brand||''}]})});
   if(!response.ok){let message='Latest addition image generation failed';try{const details=await response.json();if(details.error)message=details.error}catch(e){}throw Error(message)}
@@ -927,36 +930,45 @@ async function generateLatestAdditionDisplay(itemId,force=false){
   const display=await compress(blob);const current=records.find(x=>x.kind==='item'&&x.id===itemId);if(!current||current.photo!==item.photo)return false;
   current.latestAdditionPhoto=display;current.latestAdditionAt=Date.now();await put(current);records=await all();renderLatestAddition();return true;
  }catch(error){
- const message=String(error?.message||error||'AI image could not be created');
- const blocked=/flagged|moderation|safety|content policy/i.test(message);
- const image=$('latestAdditionImage');
- if(image){image.onerror=null;image.src=item.photo;image.style.display='block';image.alt='Original wardrobe item photo';}
- if(status)status.textContent=blocked?'The AI service blocked this image. Your original item photo is shown instead.':'AI display unavailable. Your original item photo is shown instead.';
- const retry=$('latestAdditionRetry');if(retry)retry.hidden=true;
- if(typeof logWardrobeError==='function'&&!blocked)logWardrobeError('Latest addition display',error);
- return false;
+  const message=String(error?.message||error||'AI image could not be created'),blocked=/flagged|moderation|safety|content policy/i.test(message);
+  const current=records.find(x=>x.kind==='item'&&x.id===itemId);
+  if(image&&!current?.latestAdditionPhoto){image.onerror=null;image.src=item.photo;image.style.display='block';image.alt='Original wardrobe item photo';}
+  if(status)status.textContent=blocked?'The AI service blocked this image. Your previous display has been kept.':'Could not create a new display. Your previous image has been kept.';
+  if(retry){retry.hidden=false;retry.disabled=false;retry.textContent=current?.latestAdditionPhoto?'Change image':'Try again'}
+  if(typeof logWardrobeError==='function'&&!blocked)logWardrobeError('Latest addition display',error);
+  return false;
+ }finally{
+  if(retry&&!retry.hidden){retry.disabled=false;if(retry.textContent==='Creating…')retry.textContent='Change image'}
+ }
 }
+async function refreshLatestAdditionDisplay(){
+ const latest=[...records].filter(x=>x.kind==='item'&&!x.archived&&x.photo).sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0))[0];
+ if(!latest||latestAdditionGenerationInProgress)return;
+ if(!aiOutfitEndpoint()||!aiOutfitToken()){const status=$('latestAdditionStatus');if(status)status.textContent='Connect the AI image service in Settings first.';return}
+ latestAdditionGenerationInProgress=true;
+ try{await generateLatestAdditionDisplay(latest.id,true)}
+ finally{latestAdditionGenerationInProgress=false}
 }
-
-function retryLatestAdditionDisplay(){const latest=[...records].filter(x=>x.kind==='item'&&!x.archived&&x.photo).sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0))[0];if(!latest)return;latestAdditionGenerationAttemptedFor='';renderLatestAddition()}
+function retryLatestAdditionDisplay(){refreshLatestAdditionDisplay()}
 function renderLatestAddition(){
  const section=$('latestAdditionSection');if(!section)return;
  const latest=[...records].filter(x=>x.kind==='item'&&!x.archived&&x.photo).sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0))[0];
  if(!latest){section.hidden=true;return}
  section.hidden=false;
- const image=$('latestAdditionImage'),status=$('latestAdditionStatus');
+ const image=$('latestAdditionImage'),status=$('latestAdditionStatus'),retry=$('latestAdditionRetry');
  if(latest.latestAdditionPhoto){
-  image.src=latest.latestAdditionPhoto;image.style.display='block';
+  image.src=latest.latestAdditionPhoto;image.style.display='block';image.alt='AI display of your latest wardrobe addition';
   if(status)status.textContent='';
+  if(retry){retry.hidden=false;retry.disabled=latestAdditionGenerationInProgress;retry.textContent='Change image'}
   return;
  }
  image.removeAttribute('src');image.style.display='none';
+ if(retry)retry.hidden=true;
  if(!aiOutfitEndpoint()||!aiOutfitToken()){
   if(status)status.textContent='Connect the AI image service in Settings to create this display.';
   return;
  }
  if(status)status.textContent='Creating your AI display…';
- const retry=$('latestAdditionRetry');if(retry)retry.hidden=true;
  if(latestAdditionGenerationAttemptedFor!==latest.id){
   latestAdditionGenerationAttemptedFor=latest.id;
   generateLatestAdditionDisplay(latest.id);
@@ -964,7 +976,7 @@ function renderLatestAddition(){
 }
 function render(){renderLatestAddition();let it=records.filter(x=>x.kind==='item'&&!x.archived),os=records.filter(x=>x.kind==='outfit');$('nItems').textContent=it.length;$('nOutfits').textContent=os.filter(x=>x.status==='Ready').length;$('nWish').textContent=it.filter(x=>x.status!=='Owned').length+os.filter(x=>x.status!=='Ready').length+os.filter(o=>o.status!=='Ready').reduce((n,o)=>n+needToFindCount(o),0);const newestItems=[...it].sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0)).slice(0,4);$('recent').innerHTML=newestItems.map(x=>tile(x,false)).join('')||empty('Your wardrobe starts here','Add a photo of your first piece.');const season=currentWardrobeSeason();const seasonalLooks=os.filter(x=>x.status==='Ready'&&!isHolidayOutfit(x)&&outfitSeasons(x).some(s=>filterKey(s)===filterKey(season)||filterKey(s)==='all year')).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0)).slice(0,4);$('homeLooksSubtitle').textContent=season+' picks for the season';$('homeLooks').innerHTML=seasonalLooks.map(tile).join('')||empty('No '+season.toLowerCase()+' outfits yet','Add the '+season+' season tag to a Ready outfit and it will appear here.');renderItems();renderOutfits();renderHolidayOutfits();renderTrips();renderWish();renderGalaxy()}
 
-const WARDROBE_APP_VERSION = 214;
+const WARDROBE_APP_VERSION = 215;
 document.getElementById('wardrobeInstalledVersion').textContent='v'+WARDROBE_APP_VERSION;
 function verifyPendingWardrobeUpdate(){let pending=0;try{pending=Number(sessionStorage.getItem('wardrobe-pending-update')||0)}catch(e){}if(!pending)return;try{sessionStorage.removeItem('wardrobe-pending-update')}catch(e){}const badge=document.getElementById('wardrobeVersionBadge'),message=document.getElementById('wardrobeVersionMessage');if(WARDROBE_APP_VERSION>=pending){if(badge)badge.textContent='Update installed';if(message)message.textContent='Successfully installed and verified v'+WARDROBE_APP_VERSION+'. Your saved wardrobe was preserved.'}else{const error=new Error('The update to v'+pending+' did not verify after reload. This app is still running v'+WARDROBE_APP_VERSION+'.');logWardrobeError('Update install verification',error);if(badge)badge.textContent='Update not verified';if(message)message.textContent=error.message+' Your saved wardrobe has not been changed.'}}
 
