@@ -347,7 +347,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .trip-summary-toggle small{font-size:10px;color:var(--muted)}
 .trip-summary-toggle-label,.trip-day-toggle-label{font-size:10px;font-weight:650;color:#75634f;white-space:nowrap}
 .trip-days-toggle{flex:0 0 auto;border:1px solid #ded6ca;background:#f8f6f2;color:#49443c;border-radius:20px;padding:9px 12px;font-size:10px;font-weight:650}
-.trip-summary-content{margin-top:10px}
+.trip-complete-check{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;padding:7px 9px;border:1px solid #e3ddd3;border-radius:20px;background:#fff;color:#625b50;font-size:10px;font-weight:650;white-space:nowrap}.trip-complete-check input{width:16px;height:16px;margin:0;accent-color:#75634f}.trip-day-complete{margin-left:4px}.trip-summary-content{margin-top:10px}
 .trip-summary-content .trip-summary{margin-top:12px}
 .trip-actions{display:flex;gap:7px;flex-wrap:wrap}
 .trip-day{scroll-margin-top:14px}
@@ -1009,7 +1009,7 @@ function renderLatestAddition(){
 }
 function render(){renderLatestAddition();let it=records.filter(x=>x.kind==='item'&&!x.archived),os=records.filter(x=>x.kind==='outfit');$('nItems').textContent=it.length;$('nOutfits').textContent=os.filter(x=>x.status==='Ready').length;$('nWish').textContent=it.filter(x=>x.status!=='Owned').length+os.filter(x=>x.status!=='Ready').length+os.filter(o=>o.status!=='Ready').reduce((n,o)=>n+needToFindCount(o),0);const newestItems=[...it].sort((a,b)=>(b.created||b.updated||0)-(a.created||a.updated||0)).slice(0,4);$('recent').innerHTML=newestItems.map(x=>tile(x,false)).join('')||empty('Your wardrobe starts here','Add a photo of your first piece.');const season=currentWardrobeSeason();const seasonalLooks=os.filter(x=>x.status==='Ready'&&!isHolidayOutfit(x)&&outfitSeasons(x).some(s=>filterKey(s)===filterKey(season)||filterKey(s)==='all year')).sort((a,b)=>(b.updated||b.created||0)-(a.updated||a.created||0)).slice(0,4);$('homeLooksSubtitle').textContent=season+' picks for the season';$('homeLooks').innerHTML=seasonalLooks.map(tile).join('')||empty('No '+season.toLowerCase()+' outfits yet','Add the '+season+' season tag to a Ready outfit and it will appear here.');renderItems();renderOutfits();renderHolidayOutfits();renderTrips();renderWish();renderGalaxy()}
 
-const WARDROBE_APP_VERSION = 218;
+const WARDROBE_APP_VERSION = 219;
 document.getElementById('wardrobeInstalledVersion').textContent='v'+WARDROBE_APP_VERSION;
 function verifyPendingWardrobeUpdate(){let pending=0;try{pending=Number(sessionStorage.getItem('wardrobe-pending-update')||0)}catch(e){}if(!pending)return;try{sessionStorage.removeItem('wardrobe-pending-update')}catch(e){}const badge=document.getElementById('wardrobeVersionBadge'),message=document.getElementById('wardrobeVersionMessage');if(WARDROBE_APP_VERSION>=pending){if(badge)badge.textContent='Update installed';if(message)message.textContent='Successfully installed and verified v'+WARDROBE_APP_VERSION+'. Your saved wardrobe was preserved.'}else{const error=new Error('The update to v'+pending+' did not verify after reload. This app is still running v'+WARDROBE_APP_VERSION+'.');logWardrobeError('Update install verification',error);if(badge)badge.textContent='Update not verified';if(message)message.textContent=error.message+' Your saved wardrobe has not been changed.'}}
 
@@ -1649,6 +1649,8 @@ async function saveTrip(event){
  await put(trip);records=await all();closeTripModal();renderTrips();
 }
 let holidayPicker=null,holidayMissingView=null,collapsedTripSummaries={},collapsedTripDays={};
+async function setTripOutfitsCompleted(tripId,checked){const trip=records.find(x=>x.id===tripId&&x.kind==='trip');if(!trip)return;trip.outfitsCompleted=!!checked;trip.updated=Date.now();try{await put(trip);records=await all();renderTrips();showWardrobeToast(checked?'Holiday outfits marked complete':'Holiday outfits marked incomplete')}catch(error){showWardrobeToast('Holiday progress could not be saved.');logWardrobeError('Holiday completion save',error)}}
+async function setTripDayCompleted(tripId,day,checked){const trip=records.find(x=>x.id===tripId&&x.kind==='trip');if(!trip)return;trip.plan=trip.plan||{};const dayPlan=trip.plan[day]&&typeof trip.plan[day]==='object'?trip.plan[day]:{};dayPlan.completed=!!checked;if(Object.keys(dayPlan).some(k=>k!=='completed')||checked)trip.plan[day]=dayPlan;else delete trip.plan[day];trip.updated=Date.now();try{await put(trip);records=await all();renderTrips();showWardrobeToast(checked?'Day marked complete':'Day marked incomplete')}catch(error){showWardrobeToast('Day progress could not be saved.');logWardrobeError('Holiday day completion save',error)}}
 function tripDayCollapseKey(tripId,day){return String(tripId)+'::'+String(day)}
 function toggleTripSummary(tripId){collapsedTripSummaries[tripId]=!collapsedTripSummaries[tripId];renderTrips()}
 function toggleTripDay(tripId,day){const key=tripDayCollapseKey(tripId,day);collapsedTripDays[key]=!collapsedTripDays[key];renderTrips()}
@@ -1682,7 +1684,7 @@ function renderTrips(){
   const total=t.days||0,plan=t.plan||{},summaryCollapsed=!!collapsedTripSummaries[t.id];
   let tripDate=t.startDate?new Date(t.startDate+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'Date not set';
   const allDaysCollapsed=total>0&&Array.from({length:total},(_,day)=>!!collapsedTripDays[tripDayCollapseKey(t.id,day)]).every(Boolean);
-  let html='<div class="backup trip-header" id="trip-'+esc(t.id)+'"><div class="trip-header-top"><button type="button" class="trip-summary-toggle" data-trip="'+esc(t.id)+'" onclick="toggleTripSummary(this.dataset.trip)" aria-expanded="'+(!summaryCollapsed)+'"><span><strong>'+esc(t.name)+'</strong><small>'+total+' days · '+esc(tripDate)+'</small></span><span class="trip-summary-toggle-label">'+(summaryCollapsed?'Expand summary':'Collapse summary')+'</span></button><button type="button" class="trip-days-toggle" data-trip="'+esc(t.id)+'" onclick="toggleAllTripDays(this.dataset.trip,'+(!allDaysCollapsed)+')">'+(allDaysCollapsed?'Expand':'Collapse')+' Days 1–'+total+'</button></div>';
+  let html='<div class="backup trip-header" id="trip-'+esc(t.id)+'"><div class="trip-header-top"><label class="trip-complete-check"><input type="checkbox" '+(t.outfitsCompleted?'checked':'')+' onchange="setTripOutfitsCompleted(\''+esc(t.id)+'\',this.checked)"><span>Outfits found</span></label><button type="button" class="trip-summary-toggle" data-trip="'+esc(t.id)+'" onclick="toggleTripSummary(this.dataset.trip)" aria-expanded="'+(!summaryCollapsed)+'"><span><strong>'+esc(t.name)+'</strong><small>'+total+' days · '+esc(tripDate)+'</small></span><span class="trip-summary-toggle-label">'+(summaryCollapsed?'Expand summary':'Collapse summary')+'</span></button><button type="button" class="trip-days-toggle" data-trip="'+esc(t.id)+'" onclick="toggleAllTripDays(this.dataset.trip,'+(!allDaysCollapsed)+')">'+(allDaysCollapsed?'Expand':'Collapse')+' Days 1–'+total+'</button></div>';
   if(!summaryCollapsed){
    html+='<div class="trip-summary-content"><div class="trip-meta"><span>▣ '+esc(tripDate)+'</span><span>◷ '+total+' days</span><span>✦ '+holidayOutfits.length+' Holiday outfits</span></div><div class="trip-summary">';
    slots.forEach(slot=>{
@@ -1702,7 +1704,7 @@ function renderTrips(){
   for(let day=0;day<total;day++){
    let dateLabel='';if(t.startDate){let dt=new Date(t.startDate+'T12:00:00');dt.setDate(dt.getDate()+day);if(!isNaN(dt))dateLabel=dt.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}
    const dayCollapsed=!!collapsedTripDays[tripDayCollapseKey(t.id,day)];
-   html+='<section class="trip-day'+(dayCollapsed?' is-collapsed':'')+'" id="trip-day-'+esc(t.id)+'-'+day+'"><h3><button type="button" class="trip-day-toggle" data-trip="'+esc(t.id)+'" data-day="'+day+'" onclick="toggleTripDay(this.dataset.trip,this.dataset.day)" aria-expanded="'+(!dayCollapsed)+'"><span>Day '+(day+1)+'</span>'+(dateLabel?'<small>'+esc(dateLabel)+'</small>':'')+'<span class="trip-day-toggle-label">'+(dayCollapsed?'Expand day':'Collapse day')+'</span></button></h3>';
+   html+='<section class="trip-day'+(dayCollapsed?' is-collapsed':'')+'" id="trip-day-'+esc(t.id)+'-'+day+'"><h3><button type="button" class="trip-day-toggle" data-trip="'+esc(t.id)+'" data-day="'+day+'" onclick="toggleTripDay(this.dataset.trip,this.dataset.day)" aria-expanded="'+(!dayCollapsed)+'"><span>Day '+(day+1)+'</span>'+(dateLabel?'<small>'+esc(dateLabel)+'</small>':'')+'<span class="trip-day-toggle-label">'+(dayCollapsed?'Expand day':'Collapse day')+'</span></button><label class="trip-complete-check trip-day-complete"><input type="checkbox" '+(plan[day]?.completed?'checked':'')+' onchange="setTripDayCompleted(\''+esc(t.id)+'\','+day+',this.checked)"><span>Complete</span></label></h3>';
    if(!dayCollapsed){
     html+='<div class="trip-day-content"><div class="trip-slots">';
     slots.forEach(slot=>{
